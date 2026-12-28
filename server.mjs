@@ -39,9 +39,7 @@ createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     let pathname = decodeURIComponent(url.pathname);
     if (pathname === "/") {
-      res.writeHead(302, { Location: "/jelly-rush/" });
-      res.end();
-      return;
+      pathname = "/index.html";
     }
     if (pathname === "/lobby") pathname = "/index.html";
     let filePath = resolve(ROOT, "." + pathname);
