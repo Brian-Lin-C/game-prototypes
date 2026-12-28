@@ -110,7 +110,12 @@
       cursor: pointer; border: 2.5px solid #e9c6d2; background: #fff; color: #8e4f68;
       font-size: 16px; font-weight: 800; padding: 12px 24px; border-radius: 999px; font-family: inherit; margin: 4px 6px;
     }
+    .iconFlow { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 8px; }
+    .flowPill { background: #fff1f5; border: 2px solid #ffd2de; border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 82px; }
+    .flowPill span { font-size: 12.5px; font-weight: 800; color: #8a4c62; }
+    .flowArr { color: #ff8aa5; font-weight: 900; font-size: 18px; }
     .keysLine { margin-top: 14px; font-size: 12.5px; color: #8c6475; font-weight: 600; }
+    @media (max-width: 760px) { .levelGrid { grid-template-columns: repeat(2, 1fr) !important; } }
     kbd { background: #fff; border: 1.5px solid #e5c9d5; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; font-family: inherit; font-weight: 800; color: #5b3548; font-size: 12px; margin: 0 2px; }
 
     /* 过关结算 */
@@ -149,34 +154,34 @@
       <div class="hudPill"><span>🧃 果冻汁</span><div id="juiceOuter"><div id="juiceBar"></div></div></div>
       <div class="hudPill"><span id="cherryText">🍒 0 / 5</span><span id="timeText" style="color:#9b6b80;margin-left:8px">0.0s</span></div>
     </div>
-    <div id="formBadge">人形 · 能跑能跳能喷果冻</div>
-    <div id="subHint">左键喷果冻 · 进果冻自动融入</div>
+    <div id="formBadge">人形</div>
+    <div id="subHint" style="display:none"></div>
     <div id="topRight">
       <button class="hBtn" id="retryBtn" title="重开本关 (R)">↻ 重开</button>
       <button class="hBtn" id="menuBtn" title="选关菜单 (Esc)">☰ 选关</button>
     </div>
-    <div id="bottomTip">A/D 移动 · 空格跳/液里蓄力弹 · 左键喷果冻 · Shift/右键/S（果冻旁）潜进果冻</div>
+    <div id="bottomTip" style="display:none"></div>
   </div>
   <div id="toast"></div>
 
-  <!-- 标题与选关 -->
+  <!-- 标题与选关（无说明段落，纯图标标签流） -->
   <div id="menuOverlay" class="overlay">
-    <div class="panel">
-      <div class="bigEmoji">🍒🍮✨</div>
+    <div class="panel" style="width:min(720px,95vw)">
+      <div class="bigEmoji">🍒🍮🚀</div>
       <h1>果冻冲冲冲</h1>
-      <div class="sub">Jelly Rush · 把世界喷成果冻，钻进去游到别人去不了的地方</div>
-      <div class="loopBanner">
-        把果冻液喷到地面或墙上 → <span>按 Shift/右键/S 钻进果冻融入成液体</span> → <span>穿窄缝、游上墙、回满汁</span> → <span>按住空格蓄力弹出超远距离</span> → 空中再喷果冻接着跳！
+      <div class="sub">喷果冻 · 钻进去 · 弹上天</div>
+      <div class="iconFlow">
+        <div class="flowPill"><kbd>左键</kbd><span>喷果冻</span></div>
+        <div class="flowArr">→</div>
+        <div class="flowPill"><kbd>Shift</kbd><span>钻进去</span></div>
+        <div class="flowArr">→</div>
+        <div class="flowPill"><kbd>方向键</kbd><span>游动</span></div>
+        <div class="flowArr">→</div>
+        <div class="flowPill"><kbd>空格</kbd><span>蓄力弹</span></div>
       </div>
-      <div class="howGrid">
-        <div class="howCard"><div class="t">💦 喷果冻（人形态）</div><div class="d"><kbd>鼠标左键</kbd> 朝光标喷，或按 <kbd>J</kbd> 朝前方喷。果冻落在地上是一滩果冻池，挂在墙上是果冻膜，干掉的果冻会慢慢缩小。</div></div>
-        <div class="howCard"><div class="t">🫧 潜入果冻（按 Shift/右键/S）</div><div class="d">站在果冻上或贴着果冻墙时，按 <kbd>Shift</kbd> / <kbd>右键</kbd> / <kbd>E</kbd> / <kbd>S</kbd>（下）“呲溜”钻进果冻！液态用方向键上下游：钻<b>窄管</b>、爬<b>墙膜</b>、包<b>地刺</b>滑行、回满汁。再按一次潜液键浮出来！</div></div>
-        <div class="howCard"><div class="t">🚀 蓄力弹跳（弹射）</div><div class="d">果冻里<b>轻点空格</b>小跳上岸；<b>按住空格蓄力</b>看预览虚线，松开弹出好几倍远！贴墙蓄力会直冲上天翻上墙顶。空中再喷果冻就能连环接力！</div></div>
-      </div>
-      <div class="sub" style="margin-bottom:12px">选择关卡（全部开放，过关自动记录最佳樱桃星）</div>
-      <div class="levelGrid" id="levelGrid"></div>
-      <button id="continueBtn" class="bigBtn">开始第 1 关</button>
-      <div class="keysLine"><kbd>A</kbd><kbd>D</kbd>/<kbd>方向键</kbd> 移动 · 果冻里 <kbd>W</kbd><kbd>S</kbd> 或上下键游动 · <kbd>空格</kbd> 跳跃/蓄力弹 · <kbd>R</kbd> 重开本关 · <kbd>M</kbd> 静音</div>
+      <div class="levelGrid" id="levelGrid" style="grid-template-columns:repeat(5,1fr);margin-top:22px"></div>
+      <button id="continueBtn" class="bigBtn">▶ 开始玩</button>
+      <div class="keysLine"><kbd>R</kbd> 重开本关 · <kbd>M</kbd> 静音</div>
     </div>
   </div>
 
@@ -320,155 +325,237 @@
     // 平台矩形 p: {x, y, w, h, tint}；spikes: {x,y,w,h}；movers 为动态平台
     function R(x, y, w, h, tint) { return { x, y, w, h, tint: tint || "cream" }; }
 
+    // 关卡配置：全部去掉文字木牌（signs），改用 steps（主线交互引导）与 tips（区域复习图标气泡）+ 樱桃引路
     const LEVELS = [
       {
         id: 0,
-        name: "桃子果冻初体验",
-        sub: "学两招：液里蓄力飞越大峡谷 · 钻墙里游上高墙",
-        parTime: 20,
-        start: { x: 120, y: 700 },
-        goal: { x: 2980, y: 380 },
+        name: "果冻学堂",
+        short: "学堂",
+        parTime: 30,
+        start: { x: 120, y: 720 },
+        goal: { x: 3740, y: 430 },
         platforms: [
-          R(-200, 700, 920, 320, "mint"),       // 起点平台 x:-200~720
-          R(1420, 700, 780, 320, "mint"),       // 峡谷对岸 x:1420~2200（峡谷宽 700px）
-          R(2200, 380, 980, 640, "lavender"),   // 高台 x:2200~3180，顶面 380（比地面高 320px 竖直墙）
-          R(2840, 284, 170, 20, "berry")        // 小支路台（樱桃点，高差 96px 普通跳可上）
+          R(-200, 720, 1260, 320, "mint"),       // 起点与窄管前地面（x:-200~1060，顶面 720）
+          R(380, 660, 110, 60, "berry"),         // 教学小台阶（高 60，轻松跳上）
+          R(1060, 720, 680, 320, "mint"),        // 窄管地板与右平台（顶面 720，一直延伸到 x=1740）
+          R(1060, 490, 260, 208, "choco"),       // 窄管上横墙：下底 698，与地面 720 形成 22px 窄缝
+          R(2380, 720, 640, 320, "mint"),        // 峡谷对岸超宽落点台（x:2380~3020，峡谷 640px 宽）
+          R(3020, 430, 980, 620, "lavender")     // 终点高台（左侧面 x=3020，高 290 竖直墙，顶面 430）
         ],
         spikes: [],
         movers: [],
-        checkpoints: [
-          { x: 1560, y: 700 }
-        ],
+        checkpoints: [{ x: 2480, y: 720 }],
         cherries: [
-          { x: 390, y: 648 },
-          { x: 1070, y: 520 },   // 峡谷飞行线途中
-          { x: 2158, y: 535 },   // 墙面游动途中
-          { x: 2580, y: 322 },   // 高台上
-          { x: 2925, y: 240 }    // 高台上方小支路台
+          { x: 435, y: 618 },     // 小台阶面包屑
+          { x: 1190, y: 709 },    // 窄管正中央
+          { x: 2060, y: 530 },    // 峡谷飞行弧线
+          { x: 2974, y: 555 },    // 墙面游动途中
+          { x: 3460, y: 386 }     // 终点高台途中
         ],
-        signs: [
-          { x: 430, y: 580, lines: ["① 按住鼠标左键往地面喷一滩果冻", "② 站到果冻上按 Shift / 右键钻进果冻"] },
-          { x: 1060, y: 450, lines: ["宽 700 的大峡谷普通跳过不去！", "潜进果冻后：按住空格蓄力 → 看虚线 → 松开弹飞！"] },
-          { x: 1940, y: 575, lines: ["这堵墙高 320，人形跳不上去", "往墙喷果冻 → 靠近墙按 Shift 潜进墙膜", "按 ↑ 游上去，或按住空格蓄力直冲墙顶！"] }
-        ]
+        steps: [
+          { keys: ["A", "D"], label: "跑跑看", type: "run", val: 70 },
+          { keys: ["空格"], label: "跳过去", type: "reachX", x: 545 },
+          { keys: ["左键"], label: "喷果冻", type: "spray", target: { x: 1042, y: 718, r: 74 } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["D"], label: "钻过去", type: "reachX", x: 1350, flow: { x1: 1085, y1: 709, x2: 1355, y2: 709 } },
+          { keys: ["左键"], label: "喷果冻", type: "spray", target: { x: 1692, y: 718, r: 82 } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["空格"], hold: true, subKey: "D", label: "蓄力弹", type: "surgeTo", x: 2390, demoArc: { x: 1690, y: 695, vx: 770, vy: -890 } },
+          { keys: ["左键"], label: "往墙喷", type: "spray", target: { x: 3012, y: 565, r: 95, wallBox: true } },
+          { keys: ["Shift"], label: "潜进墙", type: "dive" },
+          { keys: ["W"], altKey: "空格", label: "上墙", type: "topOf", x: 3045, y: 430 }
+        ],
+        tips: []
       },
       {
         id: 1,
-        name: "窄管与双墙巷",
-        sub: "钻进人挤不进去的窄管缝，连翻两面高墙",
-        parTime: 28,
-        start: { x: 110, y: 722 },
-        goal: { x: 4050, y: 360 },
+        name: "果冻包尖刺",
+        short: "包刺",
+        parTime: 25,
+        start: { x: 100, y: 722 },
+        goal: { x: 3540, y: 480 },
         platforms: [
-          R(-200, 722, 960, 320, "mint"),        // 起点平台到 x=760，顶面 722
-          R(760, 722, 340, 320, "mint"),         // 窄管地板顶面 722
-          R(760, 470, 340, 230, "choco"),        // 窄管上墙：下底 = 470+230 = 700 → 与 722 夹出 22px 窄缝（墙高 230 不挡天空）
-          R(1100, 722, 600, 320, "mint"),        // 窄管出口平台 x:1100~1700
-          R(1700, 482, 520, 560, "lavender"),    // 第一面高台墙 x=1700 顶面 482（高 240）
-          R(2220, 242, 700, 800, "berry"),       // 第二面高台墙 x=2220 顶面 242（再高 240）
-          R(3500, 360, 760, 680, "mint")         // 峡谷对岸终点台 x:3500（与 2920 间距 580px）
+          R(-200, 722, 1220, 320, "mint"),       // 起点长平台到 x=1020
+          R(1440, 722, 620, 320, "lavender"),    // 小峡谷对岸 x:1440~2060（峡谷宽 420）
+          R(2060, 722, 320, 320, "mint"),        // 窄管地板到 x=2380
+          R(2060, 470, 320, 230, "choco"),       // 窄管上墙：下底 700，缝高 22
+          R(2380, 722, 560, 320, "mint"),        // 出口平台到 x=2940
+          R(2940, 480, 760, 560, "berry")        // 终点高台（墙高 242，顶面 480）
         ],
-        spikes: [],
+        spikes: [
+          { x: 360, y: 706, w: 120, h: 16 },     // 第 1 处短刺（安全环境练“果冻包刺”）
+          { x: 640, y: 706, w: 320, h: 16 }      // 第 2 处长刺带（宽 320 跳不过，巩固包刺滑）
+        ],
         movers: [],
-        checkpoints: [
-          { x: 1200, y: 722 },
-          { x: 1920, y: 482 }
-        ],
+        checkpoints: [{ x: 1530, y: 722 }, { x: 2480, y: 722 }],
         cherries: [
-          { x: 930, y: 711 },      // 窄管正中间！只有液态钻管才能吃到
-          { x: 1420, y: 668 },
-          { x: 1660, y: 575 },     // 第一墙游动途中
-          { x: 2190, y: 335 },     // 第二墙游动途中
-          { x: 3210, y: 205 }      // 大峡谷跳跃弧线上
+          { x: 420, y: 692 },    // 短刺果冻道上
+          { x: 800, y: 692 },    // 长刺果冻滑道上
+          { x: 1230, y: 565 },   // 峡谷跳跃弧线
+          { x: 2220, y: 711 },   // 窄管中心
+          { x: 3140, y: 436 }    // 高台上方
         ],
-        signs: [
-          { x: 460, y: 605, lines: ["前方 22px 窄管：人形挤不进去！", "往管口喷果冻 → 站果冻上按 Shift/右键潜入", "再按住 → 往里游，果冻会跟着你渗进去！"] },
-          { x: 1840, y: 590, lines: ["两面高墙连翻！往墙上喷果冻后", "贴墙按住空格蓄力上冲最省事"] },
-          { x: 2900, y: 145, lines: ["前方 580px 宽峡谷", "蓄力满朝右弹（或按住 D+空格）一飞直达！"] }
+        steps: [
+          { keys: ["左键"], label: "盖住刺", type: "spray", target: { x: 420, y: 718, r: 75, wide: false } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["D"], label: "滑过去", type: "reachX", x: 505, flow: { x1: 380, y1: 710, x2: 500, y2: 710 } },
+          { keys: ["Shift"], label: "浮出来", type: "floatOut" },
+          { keys: ["左键"], label: "盖住长刺", type: "spray", target: { x: 800, y: 718, r: 160, wide: true } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["D"], label: "滑过去", type: "reachX", x: 965, flow: { x1: 665, y1: 710, x2: 950, y2: 710 } }
+        ],
+        tips: [
+          { x1: 1040, x2: 1430, keys: ["空格"], label: "蓄力弹" },
+          { x1: 1960, x2: 2360, keys: ["左键", "Shift"], label: "钻窄管" },
+          { x1: 2790, x2: 2960, keys: ["左键", "Shift"], label: "上高墙" }
         ]
       },
       {
         id: 2,
-        name: "空中泼果冻接力",
-        sub: "在天上往下一座岛喷果冻，落进新果冻接着弹（Splatterhop）",
-        parTime: 40,
-        start: { x: 100, y: 720 },
-        goal: { x: 4880, y: 420 },
+        name: "L 形窄管与三层梯墙",
+        short: "弯管",
+        parTime: 27,
+        start: { x: 100, y: 722 },
+        goal: { x: 3100, y: 320 },
         platforms: [
-          R(-200, 720, 780, 320, "mint"),        // 起点岛 x:-200~580
-          R(1000, 680, 400, 56, "berry"),        // 浮岛 1 x:1000~1400（宽 400 好落脚）
-          R(1740, 640, 400, 56, "mint"),         // 浮岛 2 x:1740~2140
-          R(2500, 680, 470, 90, "lavender"),     // 检查点主岛 x:2500~2970
-          R(3310, 620, 400, 56, "berry"),        // 浮岛 3 x:3310~3710
-          R(4050, 560, 380, 56, "mint"),         // 浮岛 4 x:4050~4430
-          R(4680, 420, 620, 440, "lavender")     // 终点高岛 x:4680~5300
+          R(-200, 722, 980, 60, "mint"),         // 上层左地面块（顶面 722，右沿 x=780）
+          R(560, 492, 241, 208, "choco"),        // 水平窄管上横墙：下底 700 缝高 22，右沿到 801 封住竖井上方
+          R(801, 722, 179, 60, "mint"),          // 上层右地面块（x:801~980，与左块夹出 x:780~801 宽 21px 竖井）
+          R(801, 480, 179, 242, "choco"),        // 竖井右侧封墙：坐于右块顶面 722 直到 480，逼玩家从竖井往下钻
+          R(-200, 920, 1180, 180, "cream"),      // 下层平台 B（顶面 y=920，接住从 21px 竖井滑下的小果冻）
+          R(980, 920, 600, 320, "mint"),         // 低地平台 C（顶面 920，与 B 平齐，x:980~1580）
+          R(1580, 680, 340, 560, "lavender"),    // 阶梯墙 1（顶面 680，高差 240）
+          R(1920, 440, 340, 800, "berry"),       // 阶梯墙 2（顶面 440，高差 240）
+          R(2560, 320, 760, 920, "mint")         // 峡谷对岸终点台（与 2260 间距 300，顶面 320）
         ],
         spikes: [],
-        movers: [
-          { x: 785, y: 860, w: 240, h: 26, baseY: 860, amp: 120, speed: 1.5, phase: 0 } // 峡谷下方的救援升降台（宽容兜底）
-        ],
-        checkpoints: [
-          { x: 1200, y: 680 },
-          { x: 2740, y: 680 },
-          { x: 3520, y: 620 }
-        ],
+        movers: [],
+        checkpoints: [{ x: 1080, y: 920 }, { x: 1720, y: 680 }, { x: 2050, y: 440 }],
         cherries: [
-          { x: 810, y: 520 },    // 第一段连跳弧线（可顺手高空挑战）
-          { x: 1570, y: 480 },   // 第二段连跳线
-          { x: 2300, y: 520 },
-          { x: 3150, y: 470 },
-          { x: 4530, y: 340 }    // 终点冲刺弧线
+          { x: 680, y: 709 },       // 水平窄管里
+          { x: 790, y: 805 },       // 21px 竖井正中
+          { x: 1080, y: 875 },      // 下层平台滑行
+          { x: 1558, y: 805 },      // 阶梯墙 1 爬墙途中
+          { x: 2410, y: 340 }       // 冲峡谷弧线
         ],
-        signs: [
-          { x: 350, y: 600, lines: ["空中接力泼果冻（Splatterhop）！", "① 果冻里蓄力朝右弹出", "② 飞到半空朝下一座岛用左键喷果冻", "③ 落进新果冻里再蓄力弹！"] },
-          { x: 2840, y: 560, lines: ["浮岛下方升降台能接人回弹", "也可以一口气连弹飞跃"] },
-          { x: 4540, y: 445, lines: ["终点岛又高又陡", "朝岛侧墙喷果冻 → 贴墙蓄力冲上去！"] }
+        steps: [
+          { keys: ["左键"], label: "喷管口", type: "spray", target: { x: 565, y: 718, r: 85 } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["D"], label: "往前钻", type: "reachX", x: 764, flow: { x1: 585, y1: 709, x2: 768, y2: 709 } },
+          { keys: ["S"], altKey: "↓", label: "往下钻", type: "swimBelow", y: 900, flowDown: { x: 790, y1: 716, y2: 905 } },
+          { keys: ["Shift"], label: "浮出来", type: "floatOut" }
+        ],
+        tips: [
+          { x1: 1560, x2: 1920, keys: ["左键", "Shift"], label: "攀梯墙" },
+          { x1: 2100, x2: 2280, keys: ["左键"], label: "喷边弹" }
         ]
       },
       {
         id: 3,
-        name: "果冻大师嘉年华",
-        sub: "果冻包刺滑行 + 窄管 + 高墙 + 远跳全串联",
-        parTime: 36,
+        name: "空中泼果冻接力",
+        short: "连弹",
+        parTime: 26,
+        start: { x: 100, y: 720 },
+        goal: { x: 4860, y: 420 },
+        platforms: [
+          R(-200, 720, 780, 320, "mint"),       // 起点岛 x:-200~580
+          R(880, 680, 420, 56, "berry"),        // 浮岛 1 x:880~1300（间距 300）
+          R(1620, 640, 420, 56, "mint"),        // 浮岛 2 x:1620~2040（间距 320）
+          R(2360, 680, 500, 90, "lavender"),    // 检查点主岛 x:2360~2860（间距 320）
+          R(3180, 620, 420, 56, "berry"),       // 浮岛 3 x:3180~3600（间距 320）
+          R(3900, 560, 400, 56, "mint"),        // 浮岛 4 x:3900~4300（间距 300）
+          R(4560, 420, 740, 440, "lavender")    // 终点高岛 x:4560~5300（间距 260，高 140 可抛上或爬墙）
+        ],
+        spikes: [],
+        movers: [{ x: 700, y: 860, w: 220, h: 26, baseY: 860, amp: 110, speed: 1.5, phase: 0 }],
+        checkpoints: [{ x: 1060, y: 680 }, { x: 2580, y: 680 }, { x: 3360, y: 620 }],
+        cherries: [
+          { x: 730, y: 555 }, { x: 1460, y: 505 }, { x: 2200, y: 535 }, { x: 3020, y: 485 }, { x: 4430, y: 330 }
+        ],
+        steps: [
+          { keys: ["左键"], label: "喷果冻", type: "spray", target: { x: 540, y: 718, r: 80 } },
+          { keys: ["Shift"], label: "潜进去", type: "dive" },
+          { keys: ["空格"], hold: true, subKey: "D", label: "弹向小岛", type: "surgeTo", x: 900, demoArc: { x: 535, y: 695, vx: 540, vy: -680 } }
+        ],
+        tips: [
+          { x1: 1020, x2: 4680, airborneOnly: true, keys: ["左键"], label: "空中喷" }
+        ]
+      },
+      {
+        id: 4,
+        name: "果冻大师跑酷",
+        short: "大师",
+        parTime: 28,
         start: { x: 100, y: 722 },
         goal: { x: 5360, y: 320 },
         platforms: [
-          R(-200, 722, 1180, 320, "mint"),       // 起点长平台到 x=980，地刺铺在 x=380..860 顶面
-          R(1280, 722, 620, 320, "lavender"),    // 第一段对岸 x:1280~1900（峡谷宽 300）
-          R(1900, 722, 320, 320, "mint"),        // 窄管地板 x:1900~2220
-          R(1900, 470, 320, 230, "choco"),       // 窄管上墙：下底 700，缝高 22
-          R(2220, 722, 440, 320, "lavender"),    // 第二平台 x:2220~2660
-          R(2660, 482, 420, 560, "berry"),       // 高墙 1：x=2660 顶面 482（高 240）
-          R(3340, 282, 360, 760, "mint"),        // 远跳高台：x=3340（与 3080 间距 260、高差 200）
-          R(3960, 282, 420, 760, "lavender"),    // 中段高台 x:3960~4380（间距 260）
-          R(4700, 320, 820, 700, "mint")         // 终点高台 x:4700~5520
+          R(-200, 722, 1180, 320, "mint"),
+          R(1280, 722, 620, 320, "lavender"),
+          R(1900, 722, 320, 320, "mint"),
+          R(1900, 470, 320, 230, "choco"),
+          R(2220, 722, 440, 320, "lavender"),
+          R(2660, 482, 420, 560, "berry"),
+          R(3340, 282, 360, 760, "mint"),
+          R(3960, 282, 420, 760, "lavender"),
+          R(4700, 320, 820, 700, "mint")
         ],
-        spikes: [
-          { x: 380, y: 706, w: 480, h: 16 }      // 长地刺带：喷果冻盖住变液态滑过去！
-        ],
-        movers: [
-          { x: 3765, y: 282, w: 130, h: 24, baseY: 282, amp: 110, speed: 1.8, phase: 0 }
-        ],
-        checkpoints: [
-          { x: 1390, y: 722 },
-          { x: 2300, y: 722 },
-          { x: 2780, y: 482 },
-          { x: 4060, y: 282 }
-        ],
+        spikes: [{ x: 380, y: 706, w: 480, h: 16 }],
+        movers: [{ x: 3765, y: 282, w: 130, h: 24, baseY: 282, amp: 110, speed: 1.8, phase: 0 }],
+        checkpoints: [{ x: 1390, y: 722 }, { x: 2300, y: 722 }, { x: 2780, y: 482 }, { x: 4060, y: 282 }],
         cherries: [
-          { x: 620, y: 674 },      // 地刺果冻正上方（液态滑过即吃）
-          { x: 2060, y: 711 },     // 窄管中心
-          { x: 2645, y: 555 },     // 高墙 1 攀爬线
-          { x: 3210, y: 230 },     // 跨越高台弧线
-          { x: 4540, y: 180 }      // 冲刺最高点
+          { x: 620, y: 692 }, { x: 2060, y: 711 }, { x: 2645, y: 555 }, { x: 3210, y: 230 }, { x: 4540, y: 180 }
         ],
-        signs: [
-          { x: 230, y: 605, lines: ["红色地刺千万别踩！", "往刺上喷果冻盖住 → 按 Shift 潜进去滑过去"] },
-          { x: 2320, y: 605, lines: ["老规矩：钻管 → 喷墙游高墙"] },
-          { x: 3430, y: 170, lines: ["前方有升降小平台", "也可以空中泼果冻连环弹！"] }
-        ]
+        steps: [],
+        tips: []
       }
     ];
+
+    // 交互引导状态与玩家行为事件计数（纯行为驱动，不靠文字说明）
+    const guide = { idx: 0, time: 0, doneFlash: 0 };
+    const ev = { moveAcc: 0, jumped: false, dived: false, floated: false, charged: false, lastSpray: { x: 0, y: 0 } };
+
+    function resetEvForStep() {
+      ev.moveAcc = 0; ev.jumped = false; ev.dived = false;
+      ev.floated = false; ev.charged = false;
+      guide.time = 0;
+    }
+
+    function currentStep() {
+      if (!state.level || !state.level.steps) return null;
+      return state.level.steps[guide.idx] || null;
+    }
+
+    function isStepDone(st) {
+      switch (st.type) {
+        case "run": return ev.moveAcc >= (st.val || 60);
+        case "reachX": return st.x != null && (st.x >= 0 ? player.x >= st.x : false);
+        case "spray": {
+          const t = st.target;
+          return insideBlobAt(t.x, t.y, t.wallBox ? 1.4 : 1.5) != null;
+        }
+        case "dive": return player.inLiquid || ev.dived;
+        case "topOf": return !player.inLiquid && (player.y + player.hh) <= st.y + 14 && player.x >= st.x;
+        case "surgeTo": return player.x >= st.x;
+        case "swimBelow": return player.y >= st.y;
+        case "floatOut": return !player.inLiquid;
+        default: return false;
+      }
+    }
+
+    function updateGuide(dt) {
+      if (state.mode !== "playing") return;
+      guide.time += dt;
+      const st = currentStep();
+      if (!st) return;
+      if (isStepDone(st)) {
+        guide.idx += 1;
+        guide.doneFlash = 0.5;
+        resetEvForStep();
+        sfx.check();
+        spawnParticles(player.x, player.y - 24, "#ffd54a", 14, 190, 5);
+        spawnFloatText(player.x, player.y - 56, "✓", "#1fb978");
+      }
+    }
 
     // ================= 游戏运行状态 =================
     const state = {
@@ -819,6 +906,7 @@
       player.vy = clamp(player.vy * 0.25, -120, 160);
       player.fastCharge = impactVy > 480 ? 0.6 : 0;
       player.sqX = 1.45; player.sqY = 0.6;
+      ev.dived = true;
       sfx.dive();
       spawnParticles(player.x, player.y, JELLY_LIGHT, 10, 180, 5);
       rings.push({ x: player.x, y: player.y, r: 8, maxR: 46, life: 0.32, maxLife: 0.32, color: JELLY_LIGHT });
@@ -881,6 +969,7 @@
       player.charging = false; player.charge = 0;
 
       const vx = res.vx, vy = res.vy;
+      ev.charged = !res.small;
       if (res.small) {
         player.exitTimer = 0.24;
         player.surgeTimer = 0;
@@ -960,6 +1049,7 @@
 
     // ================= 主物理步 =================
     let prevJumpHeld = false;
+    let lastPlayerXForEv = 0;
 
     function killAndRespawn(reason) {
       state.falls += 1;
@@ -1044,7 +1134,9 @@
         diveQueued = false;
         if (player.inLiquid) {
           // 主动浮出人形（空间不够高如窄管内则继续留在果冻里游）
+          const wasL = player.inLiquid;
           tryHumanizeAt(player.x, player.y);
+          if (wasL && !player.inLiquid) ev.floated = true;
           player.exitTimer = 0.2;
         } else {
           const b = nearbyBlobForDive();
@@ -1116,13 +1208,24 @@
           const oldX = player.x, oldY = player.y;
           moveLiquidCollide(oldX + player.vx * dt, oldY + player.vy * dt);
 
-          // 若果汁耗尽且完全不在任何果冻里 → 液态消失变回人形
-          if (player.juice <= 2 && !insideBlobAt(player.x, player.y, 1.1)) {
-            if (canFitHuman(player.x, player.y)) {
-              player.inLiquid = false; player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+          // 液态必须依附果冻：游出果冻液范围且人形能容身超过 0.28 秒 → 自然变回人形受重力（落地上岸或空中下落）
+          const coveredByJelly = !!insideBlobAt(player.x, player.y, 1.08);
+          if (!coveredByJelly || player.juice <= 2) {
+            player.airLiqTimer = (player.airLiqTimer || 0) + dt;
+            if (player.airLiqTimer > 0.28) {
+              const ny = player.y + LIQ_HH - HUMAN_HH;
+              if (canFitHuman(player.x, ny)) {
+                exitToHuman(player.x, ny, player.vx * 0.8, player.vy * 0.3);
+                player.exitTimer = 0.25;
+                player.airLiqTimer = 0;
+              }
             }
+          } else {
+            player.airLiqTimer = 0;
           }
 
+          ev.moveAcc += Math.abs(player.x - lastPlayerXForEv);
+          lastPlayerXForEv = player.x;
           player.onGround = false;
           if (!insideBlobAt(player.x, player.y, 1.15) && pointInSpike(player.x, player.y, player.hw, player.hh)) {
             killAndRespawn("果冻外面有刺，小心点"); return;
@@ -1144,6 +1247,7 @@
       else player.coyote = Math.max(0, player.coyote - dt);
 
       if (!justSurged && player.jumpBuf > 0 && (player.onGround || player.coyote > 0)) {
+        ev.jumped = true;
         player.vy = -JUMP_VEL;
         player.onGround = false; player.coyote = 0; player.jumpBuf = 0;
         player.sqX = 0.78; player.sqY = 1.28;
@@ -1178,7 +1282,10 @@
       // 喷果冻
       if (mouse.down || keys.KeyJ || keys.KeyZ || keys.KeyF) fireJelly(ix, iy);
 
+      const pxBeforeMove = player.x;
       moveHuman(player.vx * dt, player.vy * dt);
+      ev.moveAcc += Math.abs(player.x - pxBeforeMove);
+      lastPlayerXForEv = player.x;
 
       // 墙顶翻越辅助：仅限墙面竖冲（surgeTimer>0），且只翻“比起跳脚底高 50px 以上”的高墙顶，绝不吸住自家地板
       if (player.surgeTimer > 0 && player.vy < 0) {
@@ -1271,13 +1378,12 @@
       state.camY = clamp(player.y - VH * 0.56, -360, 420);
       state.mode = "playing";
       diveQueued = false;
+      guide.idx = 0; guide.time = 0; guide.doneFlash = 0;
+      resetEvForStep();
+      lastPlayerXForEv = player.x;
       hideAllOverlays();
       updateStaticHud();
-      // 开局友好提醒
-      if (state.levelIdx === 0) showToast("先往前方地上喷一滩果冻（按住左键），跳进去按住空格蓄力弹飞！", 4200);
-      else if (state.levelIdx === 1) showToast("前方窄管挤不进去：喷果冻融入后变成液态往里流！", 3500);
-      else if (state.levelIdx === 2) showToast("学会空中接力：弹出后在半空往下一座岛喷果冻，落进去再弹！", 3800);
-      else if (state.levelIdx === 3) showToast("地刺别踩：把果冻喷在刺上盖住，融入果冻滑过去！", 3800);
+      // 不再弹出文字教程，引导全部交给画面上的键帽气泡与图形指引
     }
 
     function pauseGame() {
@@ -1352,12 +1458,12 @@
         const btn = document.createElement("button");
         btn.className = "lvBtn";
         const st = state.best[i] || 0;
-        const starStr = st ? "⭐".repeat(st) + "☆".repeat(3 - st) : "☆☆☆";
-        btn.innerHTML = `<div class="n">第 ${i + 1} 关</div><div class="t">${lv.name}</div><div class="s">${starStr}</div>`;
+        const starStr = st ? "⭐".repeat(st) : `<span style="opacity:.28">★★★</span>`;
+        btn.innerHTML = `<div class="n">${i + 1}</div><div class="t">${lv.short}</div><div class="s">${starStr}</div>`;
         btn.addEventListener("click", () => { ensureAudio(); loadLevel(i); });
         grid.appendChild(btn);
       });
-      document.getElementById("continueBtn").textContent = state.mode === "menu" ? "从第 1 关开始" : "继续";
+      document.getElementById("continueBtn").textContent = "▶ 开始玩";
     }
 
     function updateStaticHud() {
@@ -1387,13 +1493,265 @@
       timeTextEl.textContent = state.time.toFixed(1) + "s";
       if (player.inLiquid) {
         formBadgeEl.classList.add("liquid");
-        formBadgeEl.textContent = player.charging ? `蓄力中 ${Math.round(clamp(player.charge / JUMP_CHARGE_MAX, 0, 1) * 100)}% · 松开空格弹射！` : "🍮 果冻液态 · 方向键游动 · 空格蓄力弹";
-        subHintEl.textContent = "果冻里回满果汁 · Shift/右键浮出果冻 · 轻点空格上岸 · 空格蓄力远弹";
+        formBadgeEl.textContent = player.charging ? `蓄力 ${Math.round(clamp(player.charge / JUMP_CHARGE_MAX, 0, 1) * 100)}%` : "🍮 果冻液态";
       } else {
         formBadgeEl.classList.remove("liquid");
-        formBadgeEl.textContent = player.juice < 15 ? "🧃 果汁快没了 · 站果冻上按 Shift/右键潜进去回汁！" : "人形 · 空格跳 · 左键喷果冻 · 果冻上按 Shift/右键潜入";
-        subHintEl.textContent = "左键朝光标喷果冻 · 键盘按 J 朝前喷 · Shift / 右键 在果冻处潜液";
+        formBadgeEl.textContent = player.juice < 15 ? "🧃 果汁不足" : "🍡 人形";
       }
+    }
+
+    // ================= 隐形引导绘制（键帽图标 + 靶圈 + 流动箭头 + 虚线指引，无文字段落） =================
+    function keyWidth(text) {
+      if (/^[A-Za-z0-9↑↓←→]$/.test(text)) return 32;
+      if (text.length <= 2) return 50;
+      return Math.max(56, text.length * 10 + 16);
+    }
+
+    function drawSingleKey(x, y, text, small) {
+      const h = small ? 25 : 30;
+      const w = keyWidth(text) * (small ? 0.88 : 1);
+      const r = 7;
+      ctx.fillStyle = "#b9a3ad"; // 键帽底托厚度
+      roundRectPath(ctx, x, y + 3, w, h, r); ctx.fill();
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#f2e8ee");
+      ctx.fillStyle = g;
+      roundRectPath(ctx, x, y, w, h - 2, r); ctx.fill();
+      ctx.strokeStyle = "#8c6f7d"; ctx.lineWidth = 1.8;
+      roundRectPath(ctx, x, y, w, h - 2, r); ctx.stroke();
+      ctx.fillStyle = "#4b2c3b";
+      ctx.font = `900 ${small ? 13 : 15}px sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(text, x + w / 2, y + (h - 2) / 2 + 1);
+      return w;
+    }
+
+    function drawKeyBubble(wx, wy, keys, label, opts = {}) {
+      // 避免挡住顶部 HUD：若太靠上则放到角色下方
+      const scrY = wy - state.camY;
+      if (scrY < 115) wy += 165;
+
+      ctx.save();
+      const kh = 30;
+      let rowW = 0;
+      const parts = [];
+      for (const k of keys) { const w = keyWidth(k); parts.push({ t: k, w }); rowW += w + 7; }
+      rowW -= 7;
+      if (opts.subKey) { const w = keyWidth(opts.subKey); parts.push({ t: "plus", w: 14 }, { t: opts.subKey, w }); rowW += 21 + w; }
+      if (opts.altKey) { const w = keyWidth(opts.altKey); parts.push({ t: "slash", w: 14 }, { t: opts.altKey, w }); rowW += 21 + w; }
+
+      ctx.font = "900 14px sans-serif";
+      const labelW = label ? ctx.measureText(label).width : 0;
+      const bw = Math.max(rowW, labelW) + 34;
+      const bh = label ? 70 : 48;
+      const bx = wx - bw / 2, by = wy - bh;
+
+      // 气泡投影与主体
+      ctx.fillStyle = "rgba(90, 50, 80, 0.2)";
+      roundRectPath(ctx, bx + 2, by + 4, bw, bh, 18); ctx.fill();
+      ctx.fillStyle = "#fffdf8";
+      roundRectPath(ctx, bx, by, bw, bh, 18); ctx.fill();
+      ctx.strokeStyle = opts.small ? "#c5b2dc" : "#ff9478";
+      ctx.lineWidth = 3;
+      roundRectPath(ctx, bx, by, bw, bh, 18); ctx.stroke();
+
+      // 下方小尖角
+      ctx.fillStyle = "#fffdf8";
+      ctx.beginPath();
+      ctx.moveTo(wx - 9, by + bh - 1);
+      ctx.lineTo(wx, by + bh + 11);
+      ctx.lineTo(wx + 9, by + bh - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = opts.small ? "#c5b2dc" : "#ff9478";
+      ctx.beginPath();
+      ctx.moveTo(wx - 9, by + bh - 1); ctx.lineTo(wx, by + bh + 11); ctx.lineTo(wx + 9, by + bh - 1);
+      ctx.stroke();
+      ctx.fillStyle = "#fffdf8";
+      ctx.fillRect(wx - 8, by + bh - 3, 16, 4);
+
+      // 键帽（按住类加脉冲光圈）
+      let cx = wx - rowW / 2;
+      const ky = by + 9;
+      for (const p of parts) {
+        if (p.t === "plus") {
+          ctx.fillStyle = "#a67c8e"; ctx.font = "900 13px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("+", cx + 7, ky + 16); cx += 21;
+        } else if (p.t === "slash") {
+          ctx.fillStyle = "#b597a5"; ctx.font = "900 12px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("/", cx + 7, ky + 16); cx += 21;
+        } else {
+          if (opts.hold && (p.t === "空格")) {
+            ctx.strokeStyle = `rgba(255, 120, 60, ${0.45 + 0.4 * Math.sin(simNow * 9)})`;
+            ctx.lineWidth = 4;
+            roundRectPath(ctx, cx - 4, ky - 4, p.w + 8, kh + 4, 10); ctx.stroke();
+          }
+          drawSingleKey(cx, ky, p.t, opts.small);
+          cx += p.w + 7;
+        }
+      }
+
+      if (label) {
+        ctx.fillStyle = opts.small ? "#6c4e8c" : "#e04a2e";
+        ctx.font = "900 14px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(label, wx, by + bh - 15);
+      }
+      ctx.restore();
+    }
+
+    function drawChevronStream(x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const count = Math.max(2, Math.floor(len / 36));
+      const phase = (simNow * 1.6) % 1;
+      ctx.save();
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (let i = 0; i < count; i++) {
+        const t = ((i + phase) / count);
+        const px = x1 + dx * t, py = y1 + dy * t;
+        const fade = Math.sin(t * Math.PI);
+        ctx.globalAlpha = 0.35 + 0.65 * fade;
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(px - ux * 8 - uy * 10, py - uy * 8 + ux * 10);
+        ctx.lineTo(px, py);
+        ctx.lineTo(px - ux * 8 + uy * 10, py - uy * 8 - ux * 10);
+        ctx.stroke();
+        ctx.strokeStyle = "#ff6438"; ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawGuide() {
+      if (state.mode !== "playing") return;
+      const lv = state.level;
+      const st = currentStep();
+
+      ctx.save();
+      if (st) {
+        const pulse = 0.5 + 0.5 * Math.sin(simNow * 4.5);
+
+        // 1. 目标靶圈（喷果冻提示位置）
+        if (st.target && (st.type === "spray")) {
+          const t = st.target;
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 110, 60, ${0.65 + 0.35 * pulse})`;
+          ctx.fillStyle = `rgba(255, 130, 80, ${0.10 + 0.08 * pulse})`;
+          ctx.lineWidth = 4;
+          ctx.setLineDash([12, 9]);
+          ctx.lineDashOffset = -simNow * 32;
+          if (t.wallBox) {
+            roundRectPath(ctx, t.x - 34, t.y - 95, 62, 190, 20);
+          } else if (t.wide) {
+            roundRectPath(ctx, t.x - t.r, t.y - 38, t.r * 2, 46, 20);
+          } else {
+            ctx.beginPath(); ctx.arc(t.x, t.y - 10, 50 + pulse * 5, 0, TAU); ctx.closePath();
+          }
+          ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]);
+          // 靶心果冻滴图标
+          ctx.fillStyle = "rgba(255, 91, 71, 0.55)";
+          ctx.beginPath();
+          ctx.arc(t.x, t.y - (t.wallBox ? 0 : 12), 12, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+
+          // 从角色连向靶圈的流动虚线（Portal 式点线引导）
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 110, 60, 0.75)";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([3, 14]);
+          ctx.lineCap = "round";
+          ctx.lineDashOffset = -simNow * 70;
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y - 6);
+          ctx.lineTo(t.x, t.y - 12);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 2. 管道/路线动态流向箭头
+        if (st.flow) drawChevronStream(st.flow.x1, st.flow.y1, st.flow.x2, st.flow.y2);
+        if (st.flowDown) drawChevronStream(st.flowDown.x, st.flowDown.y1, st.flowDown.x, st.flowDown.y2);
+
+        // 3. 蓄力示范弧线 + 卡壳 9 秒幽灵示范小球
+        if (st.demoArc) {
+          const d = st.demoArc;
+          let px = d.x, py = d.y, vx = d.vx, vy = d.vy;
+          const dt = 0.06;
+          const pts = [];
+          for (let i = 0; i < 26; i++) {
+            vy += GRAVITY * dt; px += vx * dt; py += vy * dt;
+            if (py > 1100) break;
+            pts.push({ x: px, y: py });
+          }
+          ctx.save();
+          for (let i = 0; i < pts.length; i++) {
+            ctx.fillStyle = `rgba(255, 115, 70, ${0.42 - i * 0.012})`;
+            ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, 4.5, 0, TAU); ctx.fill();
+          }
+          // 终点方向小箭头
+          if (pts.length > 3) drawChevronStream(pts[pts.length - 4].x, pts[pts.length - 4].y, pts[pts.length - 1].x, pts[pts.length - 1].y + 6);
+          ctx.restore();
+
+          // 卡壳超过 9 秒：自动上演小幽灵果冻演示弹飞
+          if (guide.time > 9 && pts.length > 2) {
+            const t = (simNow * 0.75) % 1.15;
+            const f = clamp(t / 1.0, 0, 1) * (pts.length - 1);
+            const i0 = Math.floor(f), i1 = Math.min(pts.length - 1, i0 + 1);
+            const k = f - i0;
+            const gx = pts[i0].x + (pts[i1].x - pts[i0].x) * k;
+            const gy = pts[i0].y + (pts[i1].y - pts[i0].y) * k;
+            ctx.save();
+            ctx.globalAlpha = t > 1.0 ? (1.15 - t) * 6 : 0.85;
+            ctx.fillStyle = "#ff8a5c";
+            ctx.beginPath(); ctx.arc(gx, gy, 13, 0, TAU); ctx.fill();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = "#4b2c3b";
+            ctx.beginPath(); ctx.arc(gx - 4, gy - 1, 2, 0, TAU); ctx.arc(gx + 4, gy - 1, 2, 0, TAU); ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // 4. 角色头顶键帽气泡（上下文感知：若当前要喷果冻但人还在液态，先提示 Shift 浮出来）
+        if (player.inLiquid && st.type === "spray") {
+          drawKeyBubble(player.x, player.y - 52, ["Shift"], "先浮出", { small: false });
+        } else {
+          drawKeyBubble(player.x, player.y - 52, st.keys, st.label, {
+            hold: !!st.hold, subKey: st.subKey, altKey: st.altKey
+          });
+        }
+      } else if (lv.tips) {
+        // 主线教学完成后：区域复习小气泡（进入对应场景才弹，小巧半透明）
+        for (const tip of lv.tips) {
+          if (player.x < tip.x1 || player.x > tip.x2) continue;
+          if (tip.airborneOnly && (player.onGround || player.inLiquid)) continue;
+          ctx.globalAlpha = 0.94;
+          drawKeyBubble(player.x, player.y - 50, tip.keys, tip.label, { small: true });
+          ctx.globalAlpha = 1;
+
+          // 空中接力提示：在下一座浮岛顶画一个淡色果冻接应靶圈
+          if (tip.airborneOnly) {
+            let bestP = null;
+            for (const p of lv.platforms) {
+              if (p.w > 600) continue;
+              if (p.x > player.x + 80 && (!bestP || p.x < bestP.x)) bestP = p;
+            }
+            if (bestP) {
+              ctx.strokeStyle = `rgba(255, 110, 60, ${0.4 + 0.25 * Math.sin(simNow * 5)})`;
+              ctx.lineWidth = 3;
+              ctx.setLineDash([8, 8]);
+              ctx.beginPath(); ctx.ellipse(bestP.x + bestP.w / 2, bestP.y + 2, 58, 18, 0, 0, TAU); ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+          break;
+        }
+      }
+      ctx.restore();
     }
 
     // ================= 绘制 =================
@@ -1670,6 +2028,12 @@
       gg.addColorStop(1, "rgba(255, 140, 170, 0.45)");
       ctx.fillStyle = gg;
       ctx.fillRect(-20, -82, 40, 82);
+      // 终点冲天暖金光柱（远远就能看到目标，不靠文字指路）
+      const beam = ctx.createLinearGradient(0, -108, 0, -720);
+      beam.addColorStop(0, "rgba(255, 214, 80, 0.55)");
+      beam.addColorStop(1, "rgba(255, 214, 80, 0)");
+      ctx.fillStyle = beam;
+      ctx.fillRect(-32, -720, 64, 612);
       ctx.font = "900 16px sans-serif";
       ctx.fillStyle = "#8a3b56";
       ctx.textAlign = "center";
@@ -1876,13 +2240,13 @@
 
       drawPlatforms();
       drawSpikes();
-      drawSigns();
       drawCherriesAndProps();
       drawBlobs();      // 果冻画在刺上面：果冻盖住刺就安全
       drawShots();
       drawAimPreview();
       drawPlayer();
       drawEffects();
+      drawGuide();
 
       ctx.restore();
       updateHud();
@@ -1898,6 +2262,7 @@
       let n = 0;
       while (acc >= FIXED_DT && n < 8) {
         stepGame(FIXED_DT);
+        updateGuide(FIXED_DT);
         acc -= FIXED_DT;
         n++;
       }
@@ -1939,7 +2304,8 @@
         touchMove = { id: -1, sx: 0, sy: 0, x: ix * 40, y: iy * 40 };
       },
       spawnBlobAt(x, y, rx, ry, wall) { return addBlob(x, y, rx, ry || 22, !!wall); },
-      stepMany(n, dt = 1 / 120) { for (let i = 0; i < n; i++) stepGame(dt); }
+      stepMany(n, dt = 1 / 120) { for (let i = 0; i < n; i++) { stepGame(dt); updateGuide(dt); } },
+      guide, currentStep
     };
   })();
   </script>
