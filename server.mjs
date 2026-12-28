@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("./", import.meta.url));
+const ROOT = resolve(fileURLToPath(new URL("./", import.meta.url)));
 
 function argValue(names, fallback) {
   const argv = process.argv.slice(2);
