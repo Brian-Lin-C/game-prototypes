@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>弹弹团子 · 可玩原型 v0.1</title>
+  <title>弹弹团子 · 可玩原型 v0.2</title>
   <link rel="icon" href="data:," />
   <style>
     :root {
@@ -141,21 +141,21 @@
     </div>
   </div>
 
-  <div id="tipBar">按住 <b>空格 / 鼠标左键</b> 变硬弹跳 · 松开 <b>软糯吸震</b> · <b>R</b> 重开</div>
+  <div id="tipBar">轻点 <b>空格 / 鼠标左键</b> 跳一下 · 按住 <b>连续弹跳</b> · 松开 <b>落地吸震</b> · <b>R</b> 重开</div>
   <div id="toast"></div>
 
   <div id="startOverlay" class="overlay">
     <div class="card">
       <div class="mascot">🍡🥁</div>
       <h1>弹弹团子</h1>
-      <div class="subtitle">没有跳跃键，靠“软硬”弹过一整条玩具街</div>
+      <div class="subtitle">一键弹跳跑酷：点跳、连弹、软着陆，全在这一根手指上</div>
       <div class="ruleBox">
-        <div class="row"><span class="k">松手 · 软</span><span>生面团落地吸震不弹，撞墙不乱飞，稳稳滚着跑。</span></div>
-        <div class="row"><span class="k">按住 · 硬</span><span>变成弹力球！冲下台阶、撞上斜板会反弹，砸在大鼓、弹簧、木琴上会借力高高飞起。</span></div>
-        <div class="row"><span class="k">怎么得分</span><span>敲木琴键会响出真实音阶！连着弹出一串旋律分更高；掉进果酱或被空中刺球扎到会回茶摊重来。</span></div>
+        <div class="row"><span class="k">点一下 · 跳</span><span>轻点空格或鼠标，小麻薯蹬地跳一下；落地前松开，落地吸震稳稳停。</span></div>
+        <div class="row"><span class="k">按住 · 连弹</span><span>按住不放变成弹力球，落地自动一蹦一蹦往前弹，碰鼓面、弹簧弹得更猛！</span></div>
+        <div class="row"><span class="k">借力 · 高分</span><span>弹簧和鼓面只有硬弹才弹得高！借它们弹上高空敲彩虹木琴，音符分更高。</span></div>
       </div>
-      <button id="startBtn" class="bigBtn">开始弹（按空格）</button>
-      <div class="smallNote">原型 v0.1 · 验证软/硬碰撞手感、鼓面借力与木琴旋律</div>
+      <button id="startBtn" class="bigBtn">开始弹（空格 / 点击）</button>
+      <div class="smallNote">原型 v0.2 · 新增点跳蹬地与按住连弹、修复开始键吞按键问题</div>
     </div>
   </div>
 
@@ -172,7 +172,7 @@
         <div class="scoreItem"><div class="label">最高连弹</div><div class="val" id="endCombo">0</div></div>
       </div>
       <button id="restartBtn" class="bigBtn">再弹一局（空格 / R）</button>
-      <div class="smallNote">试试同一关：纯软糯稳跑，或一路硬弹弹满音符，手感完全不同</div>
+      <div class="smallNote">试试同一关：点跳稳妥过关，或按住弹出一整首《小星星》</div>
     </div>
   </div>
 
@@ -310,6 +310,20 @@
       o.connect(g); g.connect(masterGain);
       o.start(t); o.stop(t + 0.4);
     }
+    function playHop() {
+      if (!audioCtx || muted) return;
+      if (!sfxThrottle("hop", 90)) return;
+      const t = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(300, t);
+      o.frequency.exponentialRampToValueAtTime(690, t + 0.1);
+      g.gain.setValueAtTime(0.32, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      o.connect(g); g.connect(masterGain);
+      o.start(t); o.stop(t + 0.14);
+    }
     function playChord(freqs, gap = 0.075) {
       freqs.forEach((f, i) => setTimeout(() => playMarimba(f, 0.5, 0.5), i * gap * 1000));
     }
@@ -343,8 +357,8 @@
     addSeg(-120, 620, 560, 620);
     addSeg(560, 620, 660, 688); // 下坡小坡：体验按住会弹、松手稳落
     addSeg(660, 688, 1020, 688);
-    signs.push({ x: 300, y: 495, lines: ["松手 = 软乎乎 · 稳稳跑", "按住 = 硬弹弹 · 碰鼓飞"] });
-    signs.push({ x: 815, y: 565, lines: ["小台阶：按住试试弹一下"] });
+    signs.push({ x: 300, y: 495, lines: ["点一下 = 跳一下，落地不弹", "按住不放 = 连续弹跳"] });
+    signs.push({ x: 815, y: 565, lines: ["试试轻点跳过小台阶"] });
 
     // --- 第 1 段：弹簧浅谷（x: 1020 ~ 1440） ---
     // 软糯：顺着 45° 小坡滑下、爬坡上岸不掉命；硬弹：砸中弹簧板直接高高弹飞越过山坡！
@@ -353,7 +367,7 @@
     addSeg(1240, 758, 1310, 688, "wood");          // 右 45° 上坡
     addSeg(1310, 688, 1450, 600, "wood");          // 32° 缓上坡上岸
     addSeg(1450, 600, 1600, 600);                  // 检查点 1 平台
-    signs.push({ x: 1165, y: 560, lines: ["谷底有弹簧：按住硬弹直接弹飞", "松手软滚也能慢慢爬上来"] });
+    signs.push({ x: 1165, y: 560, lines: ["落到弹簧上时按住 = 弹上高空", "轻点跳过，或软滚慢慢爬上来"] });
 
     // --- 第 2 段：彩虹木琴桥（无缝琴面：软滚稳稳过，硬弹跳格敲出《小星星》） ---
     const xyloNotes = [0, 0, 4, 4, 5, 5, 4]; // C C G G A A G（1 1 5 5 6 6 5）
@@ -373,7 +387,7 @@
     // 琴桥两侧桥下空隙的救援弹簧（万一从两头飞出掉进坑里，弹回来）
     addSeg(1530, 845, 1640, 845, "spring");
     addSeg(2718, 845, 2820, 845, "spring");
-    signs.push({ x: 2180, y: 438, lines: ["彩虹木琴桥：按住连弹敲出《小星星》", "松手软糯直接滚过去也很快"] });
+    signs.push({ x: 2180, y: 438, lines: ["木琴桥：点跳起手再按住连弹", "松开就会在下次落地稳稳停住"] });
 
     // --- 第 3 段：弹珠鼓阵弹簧谷（连续 U 谷，绝不死锁：软爬谷过，硬弹鼓飞） ---
     addSeg(2840, 620, 3060, 620);                  // 检查点 2 平台
@@ -399,7 +413,7 @@
     // 高处奖励木琴键（被鼓弹飞的玩家可落上去再敲一音，随后落向对岸）
     addSeg(3680, 392, 3780, 392, "xylo", { note: 2, color: xyloColors[2], label: "3" });
     addSeg(4120, 398, 4220, 398, "xylo", { note: 5, color: xyloColors[5], label: "6" });
-    signs.push({ x: 3160, y: 495, lines: ["弹簧谷：按住砸弹簧借力弹飞", "怕高飞扎刺就松手贴地滚过去"] });
+    signs.push({ x: 3160, y: 495, lines: ["弹簧谷：硬弹借力弹上天", "快碰刺球时松手，落地稳稳停"] });
 
     // --- 第 4 段：大弹簧起飞与终点蒸笼茶会（x: 4250 ~ 5400） ---
     addSeg(4250, 640, 4610, 640);
@@ -412,7 +426,7 @@
     addSeg(5135, 640, 5480, 640, "wood");            // 终点大餐台地面
     // 高空奖励琴键（硬弹起飞途中能弹到，随后落向终点桌）
     addSeg(4890, 505, 4990, 505, "xylo", { note: 7, color: "#f28bb4", label: "8" });
-    signs.push({ x: 4430, y: 505, lines: ["大弹簧：按住硬弹起飞！", "快落下时松手稳稳落桌"] });
+    signs.push({ x: 4430, y: 505, lines: ["大弹簧：跳上去时按住起飞！", "快落下时松手稳稳落桌"] });
 
     // 动态排序按 x 方便调试（不需要，碰撞全量遍历数量小）
     const TOTAL_SEGS = segs.length;
@@ -484,10 +498,11 @@
       if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
         e.preventDefault();
         initAudio();
-        if (state.mode === "start") { startGame(); return; }
-        if (state.mode === "win" && !e.repeat) { restartGame(); return; }
+        const firstDown = !keys.space;
         keys.space = true;
         updateHardInput();
+        if (state.mode === "start") { startGame(); return; }
+        if (state.mode === "win" && firstDown) { restartGame(); return; }
       } else if (e.code === "KeyR") {
         if (state.mode === "playing" || state.mode === "win" || state.mode === "dead") restartGame();
       } else if (e.code === "KeyM") {
@@ -561,8 +576,10 @@
       resetRunStats();
       resetPlayerTo(150, 620, RUN_SPEED * 0.85, 0);
       state.mode = "playing";
-      keys.space = keys.mouse = keys.touch = false;
-      updateHardInput();
+      updateHardInput(); // 保留真实按键状态，绝不吞掉玩家正按着的空格
+      inputWasDown = false; // 若开始时正按着键，开局立即触发一次起跳反馈
+      coyoteTimer = 0.1;
+      jumpBufferTimer = 0;
       document.getElementById("startOverlay").classList.add("hidden");
       document.getElementById("endOverlay").classList.add("hidden");
       updateHud();
@@ -652,6 +669,8 @@
     }
 
     // ================= 物理更新 =================
+    const JUMP_VEL = 760;
+    let coyoteTimer = 0, jumpBufferTimer = 0, inputWasDown = false;
     function closestOnSeg(px, py, s) {
       const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
       const len2 = dx * dx + dy * dy || 1;
@@ -683,9 +702,10 @@
           const cp = checkpoints[state.checkpointIdx];
           resetPlayerTo(cp.x, cp.y, RUN_SPEED * 0.6, 0);
           state.mode = "playing";
-          state.hard = false;
-          keys.space = keys.mouse = keys.touch = false;
           updateHardInput();
+          inputWasDown = state.hard; // 复活后按住保持硬弹，但不自动连发单次跳
+          coyoteTimer = 0.1;
+          jumpBufferTimer = 0;
         }
         return;
       }
@@ -710,6 +730,27 @@
       if (state.comboTimer > 0) {
         state.comboTimer -= dt;
         if (state.comboTimer <= 0) state.combo = 0;
+      }
+
+      // 一键跳跃辅助：蹬地起跳 + 土狼时间 + 跳跃缓冲
+      const inputDown = state.hard;
+      const justPressed = inputDown && !inputWasDown;
+      inputWasDown = inputDown;
+      if (player.onGround) coyoteTimer = 0.1;
+      else coyoteTimer = Math.max(0, coyoteTimer - dt);
+      if (justPressed) jumpBufferTimer = 0.14;
+      else jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+
+      if (jumpBufferTimer > 0 && (player.onGround || coyoteTimer > 0)) {
+        player.vy = -JUMP_VEL; // 蹬地跳：弹高约 156px
+        if (player.vx < RUN_SPEED * 0.9) player.vx = RUN_SPEED * 0.9;
+        player.onGround = false;
+        coyoteTimer = 0;
+        jumpBufferTimer = 0;
+        player.sqX = 0.78; player.sqY = 1.3;
+        player.sqVX = 0; player.sqVY = 0;
+        playHop();
+        spawnParticles(player.x, player.y + R, "#ffd9b3", 7, 120, "dot");
       }
 
       // 重力
@@ -777,14 +818,14 @@
                 if (s.kind === "spring") {
                   // 弹性势能来自冲击+预紧力，但有上限；轻擦不弹，重砸高弹
                   vnOut = impact > 110 ? Math.max(260, Math.min(1220, impact * 1.1 + 165)) : 0;
+                  if (vnOut > 0) vt = Math.min(520, vt + 20);
                 } else if (s.kind === "xylo") {
-                  // 不动点收敛约 470 px/s：稳定步幅约 150px，正好逐格跳琴键；琴键给一点前进弹性助推
+                  // 琴键稳定弹起 + 前进弹性助推
                   vnOut = Math.max(470, Math.min(650, impact * 0.5 + 235));
                   vt = Math.min(450, Math.max(vt, 330) + 24);
-                } else if (s.kind === "spring" && vnOut > 0) {
-                  vt = Math.min(520, vt + 20); // 弹簧斜向前助推
                 } else {
-                  vnOut = impact > 135 ? impact * 0.68 : 0; // 平地不空弹
+                  // 普通地面硬弹连跳：收敛在约 720 px/s（弹高约 140px），落地即连蹦
+                  vnOut = impact > 80 ? Math.max(540, Math.min(830, impact * 0.55 + 325)) : 0;
                 }
               } else {
                 vnOut = 0; // 软糯完全吸震
@@ -1464,10 +1505,10 @@
     function updateHud() {
       if (state.hard) {
         modePill.classList.add("hard");
-        modeText.textContent = "硬弹 · 碰面反弹借力";
+        modeText.textContent = "硬弹 · 弹跳连弹中";
       } else {
         modePill.classList.remove("hard");
-        modeText.textContent = "软糯 · 落地吸震不弹";
+        modeText.textContent = "软糯 · 落地吸震停稳";
       }
       noteCountEl.textContent = String(state.notes);
       fallCountEl.textContent = String(state.falls);
