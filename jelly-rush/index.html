@@ -677,7 +677,7 @@
     // ================= 输入 =================
     const keys = {};
     const mouse = { down: false, rightDown: false, x: 0, y: 0, active: false };
-    let prevMouseDown = false;
+    let prevMouseDown = false, fireBufTimer = 0;
     let inputMode = "mouse"; // 'mouse' | 'keyboard'
     let diveQueued = false;  // E / C 点按切换锁存请求
 
@@ -688,6 +688,7 @@
       if (!player.charging && ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) inputMode = "keyboard";
       // Shift / E 仅为可选的点按切换键（游戏主流程完全不需要按：踩果冻自动融、出果冻自动变人）
       if ((e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyE" || e.code === "KeyC") && !e.repeat) diveQueued = true;
+      if ((e.code === "KeyJ" || e.code === "KeyF") && !e.repeat) fireBufTimer = 0.18;
       if (e.code === "KeyM" && !e.repeat) toggleMute();
       if (e.code === "KeyR" && !e.repeat && (state.mode === "playing" || state.mode === "paused" || state.mode === "clear")) loadLevel(state.levelIdx);
       if ((e.code === "Escape" || e.code === "KeyP") && !e.repeat) {
@@ -706,7 +707,7 @@
     canvas.addEventListener("mousedown", (e) => {
       ensureAudio();
       mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true;
-      if (e.button === 0) { mouse.down = true; inputMode = "mouse"; }
+      if (e.button === 0) { mouse.down = true; inputMode = "mouse"; fireBufTimer = 0.18; }
       if (e.button === 2) { mouse.rightDown = true; inputMode = "mouse"; }
     });
     window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.rightDown = false; });
@@ -1377,6 +1378,7 @@ function stepGame(rawDt) {
       if (player.diveCd > 0) player.diveCd -= rawDt;
       if (player.invuln > 0) player.invuln -= worldDt;
       if (player.shootCd > 0) player.shootCd -= rawDt;
+      if (fireBufTimer > 0) fireBufTimer -= rawDt;
       if (player.diveHintCd > 0) player.diveHintCd -= rawDt;
       if (player.diveFx) { player.diveFx.t += rawDt; if (player.diveFx.t >= player.diveFx.dur) player.diveFx = null; }
 
@@ -1393,6 +1395,7 @@ function stepGame(rawDt) {
       const mouseDownNow = !!(mouse.down || keys.KeyJ || keys.KeyF);
       const mouseJustPressed = mouseDownNow && !prevMouseDownState;
       prevMouseDownState = mouseDownNow;
+      const shootJustPressed = mouseJustPressed || fireBufTimer > 0;
 
       player.wallSide = 0;
       if (overlapsSolid(player.x - 3.5, player.y, player.hw, Math.max(2, player.hh - 2))) player.wallSide = -1;
@@ -1412,7 +1415,8 @@ function stepGame(rawDt) {
       // ================= 果冻液态分支 =================
       if (player.inLiquid) {
         // 液态下点左键 → 「跃出泼果冻」：自动从果冻里弹跳出来，立刻朝鼠标泼出一整扇果冻！
-        if (mouseJustPressed && !player.charging) {
+        if (shootJustPressed && !player.charging) {
+          fireBufTimer = 0;
           if (player.juice >= SPRAY_COST) {
             const ny = player.y + LIQ_HH - HUMAN_HH - 2;
             exitLiquidToHuman(player.x, ny, player.vx * 0.45, -330, 0.28);
@@ -1683,7 +1687,7 @@ function stepGame(rawDt) {
 
       player.vy = Math.min(1060, player.vy + GRAVITY * worldDt);
 
-      if (mouseDownNow) fireJelly();
+      if (mouseDownNow || fireBufTimer > 0) { if (fireJelly()) fireBufTimer = 0; }
 
       const px0 = player.x;
       moveHuman(player.vx * worldDt, player.vy * worldDt);
@@ -3028,7 +3032,7 @@ function drawBlobs() {
         for (const k of Object.keys(map)) keys[k] = !!map[k];
         if (Object.keys(map).some(k => k.startsWith("Key") || k.startsWith("Arrow"))) inputMode = "keyboard";
       },
-      setMouse(down, x, y) { mouse.down = down; if (x != null) mouse.x = x; if (y != null) mouse.y = y; mouse.active = true; if (down) inputMode = "mouse"; },
+      setMouse(down, x, y) { if (down && !mouse.down) fireBufTimer = 0.18; mouse.down = down; if (x != null) mouse.x = x; if (y != null) mouse.y = y; mouse.active = true; if (down) inputMode = "mouse"; },
       setMouseAim(x, y) { mouse.x = x; mouse.y = y; mouse.active = true; inputMode = "mouse"; },
       dive() { diveQueued = true; },
       spawnBlobAt(x, y, rx, ry) { return addCoat(x, y, Math.max(60, (rx || 80) * 1.4)); },
