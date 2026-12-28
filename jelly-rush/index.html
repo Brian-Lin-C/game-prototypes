@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>果冻冲冲冲 · Jelly Rush</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --ink: #4b2c3b;
+      --sub: #976a7e;
+      --peach: #ff5e3a;
+      --cream: #fffaf3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #cdeffd;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--ink);
+      user-select: none; -webkit-user-select: none;
+    }
+    #wrap { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* HUD */
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    #topLeft { position: absolute; top: 14px; left: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .hudPill {
+      background: rgba(255, 251, 245, 0.93); border: 2.5px solid #fff;
+      box-shadow: 0 6px 16px rgba(120, 90, 120, 0.14); border-radius: 999px;
+      padding: 7px 15px; font-size: 14px; font-weight: 800; color: var(--ink);
+      display: flex; align-items: center; gap: 10px;
+    }
+    #juiceOuter { width: 150px; height: 14px; background: #f1dfe2; border-radius: 999px; overflow: hidden; }
+    #juiceBar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff8b3d, #ff4f6d); transition: width .08s; }
+    #topRight { position: absolute; top: 14px; right: 16px; display: flex; gap: 8px; pointer-events: auto; }
+    .hBtn {
+      cursor: pointer; border: 2px solid #fff; background: rgba(255, 251, 245, 0.94); color: var(--ink);
+      border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 800;
+      box-shadow: 0 4px 12px rgba(120,90,120,0.14); font-family: inherit;
+    }
+    .hBtn:hover { background: #fff; transform: translateY(-1px); }
+
+    #formBadge {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      padding: 8px 22px; border-radius: 999px; font-size: 14px; font-weight: 900;
+      background: rgba(255, 251, 245, 0.94); color: #6a4256; border: 3px solid #fff;
+      box-shadow: 0 6px 18px rgba(120, 90, 120, 0.16); white-space: nowrap; transition: all .12s;
+    }
+    #formBadge.liquid { background: linear-gradient(90deg, #ff6b4a, #ff4770); color: #fff; border-color: #ffd0a8; }
+    #subHint {
+      position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
+      font-size: 12.5px; font-weight: 800; color: #7c5266; background: rgba(255,255,255,0.72);
+      padding: 4px 14px; border-radius: 999px; white-space: nowrap;
+    }
+    #bottomTip {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      font-size: 12.5px; font-weight: 700; color: #6d4b5d; background: rgba(255,251,245,0.88);
+      padding: 7px 18px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 12px rgba(120,90,120,.12);
+    }
+
+    /* 遮罩层 */
+    .overlay {
+      position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+      background: rgba(70, 45, 85, 0.36); backdrop-filter: blur(5px); padding: 16px;
+    }
+    .overlay.hidden { display: none; }
+    .panel {
+      background: var(--cream); border-radius: 30px; padding: 28px 30px 26px;
+      width: min(820px, 96vw); max-height: 94vh; overflow-y: auto; text-align: center;
+      box-shadow: 0 28px 70px rgba(70, 40, 90, 0.3), 0 0 0 5px rgba(255,255,255,0.65);
+      animation: popIn .26s cubic-bezier(.2, 1.35, .4, 1);
+    }
+    @keyframes popIn { from { transform: scale(.9) translateY(12px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+    .bigEmoji { font-size: 56px; line-height: 1.1; margin-bottom: 6px; }
+    h1 { font-size: 40px; letter-spacing: 2px; color: #462637; margin-bottom: 6px; }
+    .sub { font-size: 15px; color: var(--sub); font-weight: 700; margin-bottom: 18px; }
+
+    .loopBanner {
+      background: linear-gradient(90deg, #fff0e0, #ffe7ee); border-radius: 18px; padding: 14px 18px;
+      font-size: 15px; line-height: 1.75; font-weight: 800; color: #6b3347; margin-bottom: 18px;
+      border: 2px dashed #ffb493;
+    }
+    .loopBanner span { color: #e8412c; }
+
+    .howGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; text-align: left; }
+    .howCard { background: #f4f0fb; border-radius: 18px; padding: 14px; }
+    .howCard .t { font-size: 15px; font-weight: 900; color: #5d3d8c; margin-bottom: 6px; }
+    .howCard .d { font-size: 12.5px; line-height: 1.65; color: #5f4956; }
+
+    .levelGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+    .lvBtn {
+      cursor: pointer; border: 3px solid #ffd1dc; background: #fff2f6; border-radius: 20px; padding: 14px 8px;
+      font-family: inherit; transition: all .14s ease;
+    }
+    .lvBtn:hover { transform: translateY(-4px); background: #ffe6ee; border-color: #ff7a9a; box-shadow: 0 10px 20px rgba(255,100,140,.18); }
+    .lvBtn .n { font-size: 13px; font-weight: 900; color: #e04b6c; }
+    .lvBtn .t { font-size: 15px; font-weight: 900; color: #4b2c3b; margin: 5px 0; }
+    .lvBtn .s { font-size: 14px; letter-spacing: 1px; }
+
+    .bigBtn {
+      cursor: pointer; border: none; background: linear-gradient(180deg, #ff7857, #f0422b); color: #fff;
+      font-size: 20px; font-weight: 900; letter-spacing: 2px; padding: 14px 34px; border-radius: 999px;
+      box-shadow: 0 6px 0 #bc2b19, 0 12px 24px rgba(230, 70, 40, .28); font-family: inherit;
+      transition: transform .08s, box-shadow .08s; margin: 4px 6px;
+    }
+    .bigBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #bc2b19; }
+    .secBtn {
+      cursor: pointer; border: 2.5px solid #e9c6d2; background: #fff; color: #8e4f68;
+      font-size: 16px; font-weight: 800; padding: 12px 24px; border-radius: 999px; font-family: inherit; margin: 4px 6px;
+    }
+    .keysLine { margin-top: 14px; font-size: 12.5px; color: #8c6475; font-weight: 600; }
+    kbd { background: #fff; border: 1.5px solid #e5c9d5; border-bottom-width: 3px; border-radius: 6px; padding: 1px 7px; font-family: inherit; font-weight: 800; color: #5b3548; font-size: 12px; margin: 0 2px; }
+
+    /* 过关结算 */
+    .starsRow { font-size: 52px; letter-spacing: 8px; margin: 8px 0 14px; }
+    .resGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0 22px; }
+    .rBox { background: #fff0f3; border-radius: 18px; padding: 14px 8px; }
+    .rBox .l { font-size: 12px; color: #9b6c7e; font-weight: 700; }
+    .rBox .v { font-size: 25px; font-weight: 900; color: #e8455a; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .resTip { font-size: 13px; color: #8c6475; margin-bottom: 18px; font-weight: 600; }
+
+    #toast {
+      position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%) translateY(8px);
+      background: rgba(255, 250, 243, 0.97); color: #e0432c; font-weight: 900; font-size: 14.5px;
+      padding: 9px 24px; border-radius: 999px; box-shadow: 0 10px 26px rgba(120, 60, 90, .2);
+      opacity: 0; pointer-events: none; transition: all .22s ease; z-index: 9; border: 2px solid #ffd2c2;
+      white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 760px) {
+      .howGrid { grid-template-columns: 1fr; }
+      .levelGrid { grid-template-columns: repeat(2, 1fr); }
+      h1 { font-size: 30px; }
+      #bottomTip { font-size: 11px; white-space: normal; width: 92vw; text-align: center; }
+      #formBadge { font-size: 12px; padding: 6px 14px; top: 58px; }
+      #subHint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap"><canvas id="game"></canvas></div>
+
+  <div id="hud">
+    <div id="topLeft">
+      <div class="hudPill" id="levelName">第 1 关</div>
+      <div class="hudPill"><span>🧃 果冻汁</span><div id="juiceOuter"><div id="juiceBar"></div></div></div>
+      <div class="hudPill"><span id="cherryText">🍒 0 / 5</span><span id="timeText" style="color:#9b6b80;margin-left:8px">0.0s</span></div>
+    </div>
+    <div id="formBadge">人形 · 能跑能跳能喷果冻</div>
+    <div id="subHint">左键喷果冻 · 进果冻自动融入</div>
+    <div id="topRight">
+      <button class="hBtn" id="retryBtn" title="重开本关 (R)">↻ 重开</button>
+      <button class="hBtn" id="menuBtn" title="选关菜单 (Esc)">☰ 选关</button>
+    </div>
+    <div id="bottomTip">A/D 移动 · 空格跳/液里蓄力弹 · 左键喷果冻 · Shift/右键/S（果冻旁）潜进果冻</div>
+  </div>
+  <div id="toast"></div>
+
+  <!-- 标题与选关 -->
+  <div id="menuOverlay" class="overlay">
+    <div class="panel">
+      <div class="bigEmoji">🍒🍮✨</div>
+      <h1>果冻冲冲冲</h1>
+      <div class="sub">Jelly Rush · 把世界喷成果冻，钻进去游到别人去不了的地方</div>
+      <div class="loopBanner">
+        把果冻液喷到地面或墙上 → <span>按 Shift/右键/S 钻进果冻融入成液体</span> → <span>穿窄缝、游上墙、回满汁</span> → <span>按住空格蓄力弹出超远距离</span> → 空中再喷果冻接着跳！
+      </div>
+      <div class="howGrid">
+        <div class="howCard"><div class="t">💦 喷果冻（人形态）</div><div class="d"><kbd>鼠标左键</kbd> 朝光标喷，或按 <kbd>J</kbd> 朝前方喷。果冻落在地上是一滩果冻池，挂在墙上是果冻膜，干掉的果冻会慢慢缩小。</div></div>
+        <div class="howCard"><div class="t">🫧 潜入果冻（按 Shift/右键/S）</div><div class="d">站在果冻上或贴着果冻墙时，按 <kbd>Shift</kbd> / <kbd>右键</kbd> / <kbd>E</kbd> / <kbd>S</kbd>（下）“呲溜”钻进果冻！液态用方向键上下游：钻<b>窄管</b>、爬<b>墙膜</b>、包<b>地刺</b>滑行、回满汁。再按一次潜液键浮出来！</div></div>
+        <div class="howCard"><div class="t">🚀 蓄力弹跳（弹射）</div><div class="d">果冻里<b>轻点空格</b>小跳上岸；<b>按住空格蓄力</b>看预览虚线，松开弹出好几倍远！贴墙蓄力会直冲上天翻上墙顶。空中再喷果冻就能连环接力！</div></div>
+      </div>
+      <div class="sub" style="margin-bottom:12px">选择关卡（全部开放，过关自动记录最佳樱桃星）</div>
+      <div class="levelGrid" id="levelGrid"></div>
+      <button id="continueBtn" class="bigBtn">开始第 1 关</button>
+      <div class="keysLine"><kbd>A</kbd><kbd>D</kbd>/<kbd>方向键</kbd> 移动 · 果冻里 <kbd>W</kbd><kbd>S</kbd> 或上下键游动 · <kbd>空格</kbd> 跳跃/蓄力弹 · <kbd>R</kbd> 重开本关 · <kbd>M</kbd> 静音</div>
+    </div>
+  </div>
+
+  <!-- 暂停 -->
+  <div id="pauseOverlay" class="overlay hidden">
+    <div class="panel" style="width:min(460px,94vw)">
+      <div class="bigEmoji">🍮</div>
+      <h1 style="font-size:30px">暂停一下</h1>
+      <div class="sub" id="pauseSub">果冻不会跑掉</div>
+      <div>
+        <button class="bigBtn" id="resumeBtn">继续玩</button>
+        <button class="secBtn" id="pauseRestartBtn">重开本关</button>
+      </div>
+      <div style="margin-top:12px"><button class="secBtn" id="pauseMenuBtn">回选关菜单</button></div>
+    </div>
+  </div>
+
+  <!-- 过关结算 -->
+  <div id="clearOverlay" class="overlay hidden">
+    <div class="panel" style="width:min(580px,94vw)">
+      <div class="bigEmoji">🎂🏆</div>
+      <h1 id="clearTitle" style="font-size:32px">顺利到达甜点门！</h1>
+      <div class="starsRow" id="starsText">⭐⭐⭐</div>
+      <div class="resGrid">
+        <div class="rBox"><div class="l">通关用时</div><div class="v" id="resTime">0.0s</div></div>
+        <div class="rBox"><div class="l">吃到樱桃</div><div class="v" id="resCherry">0/5</div></div>
+        <div class="rBox"><div class="l">掉进云海次数</div><div class="v" id="resFalls">0</div></div>
+      </div>
+      <div class="resTip" id="resTip">三星秘诀：集齐 5 颗樱桃并快速通关</div>
+      <div>
+        <button class="bigBtn" id="nextLevelBtn">下一关 →</button>
+        <button class="secBtn" id="clearMenuBtn">选关</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // ================= 基础工具与常量 =================
+    const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const TAU = Math.PI * 2;
+
+    const GRAVITY = 1900;
+    const RUN_SPEED = 258;
+    const JUMP_VEL = 645; // 普通跳高约 109px，跳远约 190px
+    const LIQ_SPEED = 290; // 液态游动比陆地跑更快
+    const JUMP_CHARGE_MAX = 0.55;
+
+    // 形态尺寸（半宽、半高）
+    const HUMAN_HW = 12, HUMAN_HH = 17; // 人形高 34
+    const LIQ_HW = 10, LIQ_HH = 8;      // 液态高 16，可穿 22px 窄缝
+
+    const JELLY_FILL = "#ff5b47";       // 亮桃子果冻色（与薄荷绿/奶白糖霜平台强对比）
+    const JELLY_DEEP = "#e23e2f";
+    const JELLY_LIGHT = "#ffb38a";
+
+    // ================= 画布 =================
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let VW = window.innerWidth, VH = window.innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      VW = window.innerWidth; VH = window.innerHeight;
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(VW * DPR);
+      canvas.height = Math.round(VH * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // ================= Web Audio 合成音效 =================
+    let ac = null, master = null, muted = false;
+    try { muted = localStorage.getItem("jellyrush.muted") === "1"; } catch (_) {}
+    function ensureAudio() {
+      if (!ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        ac = new AC();
+        master = ac.createGain();
+        master.gain.value = muted ? 0 : 0.3;
+        master.connect(ac.destination);
+      }
+      if (ac.state === "suspended") ac.resume();
+    }
+    function toggleMute() {
+      muted = !muted;
+      try { localStorage.setItem("jellyrush.muted", muted ? "1" : "0"); } catch (_) {}
+      if (master && ac) master.gain.setTargetAtTime(muted ? 0 : 0.3, ac.currentTime, 0.02);
+      showToast(muted ? "🔇 已静音" : "🔊 声音开启", 900);
+    }
+
+    let simNow = 0;
+    const sfxAt = {};
+    function throttle(key, gap) {
+      if (simNow - (sfxAt[key] || -10) < gap) return false;
+      sfxAt[key] = simNow;
+      return true;
+    }
+    function tone(freq, type, dur, vol, slideTo, delay = 0) {
+      if (!ac || muted) return;
+      const t = ac.currentTime + delay;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + dur + 0.03);
+    }
+    function noiseBurst(dur, vol, freq, type = "lowpass") {
+      if (!ac || muted) return;
+      const len = Math.max(64, Math.floor(ac.sampleRate * dur));
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const s = ac.createBufferSource(); s.buffer = buf;
+      const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+      const g = ac.createGain(); g.gain.value = vol;
+      s.connect(f); f.connect(g); g.connect(master); s.start();
+    }
+    const sfx = {
+      shoot() { if (throttle("shoot", 0.075)) { tone(rand(520, 620), "sine", 0.075, 0.14, 240); } },
+      splat() { if (throttle("splat", 0.06)) { tone(rand(260, 330), "sine", 0.08, 0.12, 120); noiseBurst(0.04, 0.05, 1600); } },
+      dive() { tone(420, "sine", 0.18, 0.24, 130); noiseBurst(0.12, 0.1, 900); },
+      surface() { tone(240, "sine", 0.1, 0.16, 420); },
+      hop() { tone(340, "sine", 0.11, 0.22, 680); },
+      chargeFull() { tone(1046, "sine", 0.14, 0.2); tone(1318, "sine", 0.16, 0.16, 0, 0.06); },
+      launch(p) { tone(180, "triangle", 0.28, 0.34, 120); tone(380, "sine", 0.3, 0.22, 1100); noiseBurst(0.22, 0.16, 1800, "bandpass"); },
+      cherry() { tone(1174, "sine", 0.16, 0.24); tone(1568, "sine", 0.24, 0.2, 0, 0.06); },
+      check() { tone(784, "sine", 0.15, 0.2); tone(1046, "sine", 0.25, 0.22, 0, 0.09); },
+      fail() { tone(340, "sawtooth", 0.32, 0.18, 90); noiseBurst(0.2, 0.12, 700); },
+      clear() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, "triangle", 0.36, 0.26, 0, i * 0.085)); }
+    };
+
+    // ================= 四个手工关卡 =================
+    // 平台矩形 p: {x, y, w, h, tint}；spikes: {x,y,w,h}；movers 为动态平台
+    function R(x, y, w, h, tint) { return { x, y, w, h, tint: tint || "cream" }; }
+
+    const LEVELS = [
+      {
+        id: 0,
+        name: "桃子果冻初体验",
+        sub: "学两招：液里蓄力飞越大峡谷 · 钻墙里游上高墙",
+        parTime: 20,
+        start: { x: 120, y: 700 },
+        goal: { x: 2980, y: 380 },
+        platforms: [
+          R(-200, 700, 920, 320, "mint"),       // 起点平台 x:-200~720
+          R(1420, 700, 780, 320, "mint"),       // 峡谷对岸 x:1420~2200（峡谷宽 700px）
+          R(2200, 380, 980, 640, "lavender"),   // 高台 x:2200~3180，顶面 380（比地面高 320px 竖直墙）
+          R(2840, 284, 170, 20, "berry")        // 小支路台（樱桃点，高差 96px 普通跳可上）
+        ],
+        spikes: [],
+        movers: [],
+        checkpoints: [
+          { x: 1560, y: 700 }
+        ],
+        cherries: [
+          { x: 390, y: 648 },
+          { x: 1070, y: 520 },   // 峡谷飞行线途中
+          { x: 2158, y: 535 },   // 墙面游动途中
+          { x: 2580, y: 322 },   // 高台上
+          { x: 2925, y: 240 }    // 高台上方小支路台
+        ],
+        signs: [
+          { x: 430, y: 580, lines: ["① 按住鼠标左键往地面喷一滩果冻", "② 站到果冻上按 Shift / 右键钻进果冻"] },
+          { x: 1060, y: 450, lines: ["宽 700 的大峡谷普通跳过不去！", "潜进果冻后：按住空格蓄力 → 看虚线 → 松开弹飞！"] },
+          { x: 1940, y: 575, lines: ["这堵墙高 320，人形跳不上去", "往墙喷果冻 → 靠近墙按 Shift 潜进墙膜", "按 ↑ 游上去，或按住空格蓄力直冲墙顶！"] }
+        ]
+      },
+      {
+        id: 1,
+        name: "窄管与双墙巷",
+        sub: "钻进人挤不进去的窄管缝，连翻两面高墙",
+        parTime: 28,
+        start: { x: 110, y: 722 },
+        goal: { x: 4050, y: 360 },
+        platforms: [
+          R(-200, 722, 960, 320, "mint"),        // 起点平台到 x=760，顶面 722
+          R(760, 722, 340, 320, "mint"),         // 窄管地板顶面 722
+          R(760, 470, 340, 230, "choco"),        // 窄管上墙：下底 = 470+230 = 700 → 与 722 夹出 22px 窄缝（墙高 230 不挡天空）
+          R(1100, 722, 600, 320, "mint"),        // 窄管出口平台 x:1100~1700
+          R(1700, 482, 520, 560, "lavender"),    // 第一面高台墙 x=1700 顶面 482（高 240）
+          R(2220, 242, 700, 800, "berry"),       // 第二面高台墙 x=2220 顶面 242（再高 240）
+          R(3500, 360, 760, 680, "mint")         // 峡谷对岸终点台 x:3500（与 2920 间距 580px）
+        ],
+        spikes: [],
+        movers: [],
+        checkpoints: [
+          { x: 1200, y: 722 },
+          { x: 1920, y: 482 }
+        ],
+        cherries: [
+          { x: 930, y: 711 },      // 窄管正中间！只有液态钻管才能吃到
+          { x: 1420, y: 668 },
+          { x: 1660, y: 575 },     // 第一墙游动途中
+          { x: 2190, y: 335 },     // 第二墙游动途中
+          { x: 3210, y: 205 }      // 大峡谷跳跃弧线上
+        ],
+        signs: [
+          { x: 460, y: 605, lines: ["前方 22px 窄管：人形挤不进去！", "往管口喷果冻 → 站果冻上按 Shift/右键潜入", "再按住 → 往里游，果冻会跟着你渗进去！"] },
+          { x: 1840, y: 590, lines: ["两面高墙连翻！往墙上喷果冻后", "贴墙按住空格蓄力上冲最省事"] },
+          { x: 2900, y: 145, lines: ["前方 580px 宽峡谷", "蓄力满朝右弹（或按住 D+空格）一飞直达！"] }
+        ]
+      },
+      {
+        id: 2,
+        name: "空中泼果冻接力",
+        sub: "在天上往下一座岛喷果冻，落进新果冻接着弹（Splatterhop）",
+        parTime: 40,
+        start: { x: 100, y: 720 },
+        goal: { x: 4880, y: 420 },
+        platforms: [
+          R(-200, 720, 780, 320, "mint"),        // 起点岛 x:-200~580
+          R(1000, 680, 400, 56, "berry"),        // 浮岛 1 x:1000~1400（宽 400 好落脚）
+          R(1740, 640, 400, 56, "mint"),         // 浮岛 2 x:1740~2140
+          R(2500, 680, 470, 90, "lavender"),     // 检查点主岛 x:2500~2970
+          R(3310, 620, 400, 56, "berry"),        // 浮岛 3 x:3310~3710
+          R(4050, 560, 380, 56, "mint"),         // 浮岛 4 x:4050~4430
+          R(4680, 420, 620, 440, "lavender")     // 终点高岛 x:4680~5300
+        ],
+        spikes: [],
+        movers: [
+          { x: 785, y: 860, w: 240, h: 26, baseY: 860, amp: 120, speed: 1.5, phase: 0 } // 峡谷下方的救援升降台（宽容兜底）
+        ],
+        checkpoints: [
+          { x: 1200, y: 680 },
+          { x: 2740, y: 680 },
+          { x: 3520, y: 620 }
+        ],
+        cherries: [
+          { x: 810, y: 520 },    // 第一段连跳弧线（可顺手高空挑战）
+          { x: 1570, y: 480 },   // 第二段连跳线
+          { x: 2300, y: 520 },
+          { x: 3150, y: 470 },
+          { x: 4530, y: 340 }    // 终点冲刺弧线
+        ],
+        signs: [
+          { x: 350, y: 600, lines: ["空中接力泼果冻（Splatterhop）！", "① 果冻里蓄力朝右弹出", "② 飞到半空朝下一座岛用左键喷果冻", "③ 落进新果冻里再蓄力弹！"] },
+          { x: 2840, y: 560, lines: ["浮岛下方升降台能接人回弹", "也可以一口气连弹飞跃"] },
+          { x: 4540, y: 445, lines: ["终点岛又高又陡", "朝岛侧墙喷果冻 → 贴墙蓄力冲上去！"] }
+        ]
+      },
+      {
+        id: 3,
+        name: "果冻大师嘉年华",
+        sub: "果冻包刺滑行 + 窄管 + 高墙 + 远跳全串联",
+        parTime: 36,
+        start: { x: 100, y: 722 },
+        goal: { x: 5360, y: 320 },
+        platforms: [
+          R(-200, 722, 1180, 320, "mint"),       // 起点长平台到 x=980，地刺铺在 x=380..860 顶面
+          R(1280, 722, 620, 320, "lavender"),    // 第一段对岸 x:1280~1900（峡谷宽 300）
+          R(1900, 722, 320, 320, "mint"),        // 窄管地板 x:1900~2220
+          R(1900, 470, 320, 230, "choco"),       // 窄管上墙：下底 700，缝高 22
+          R(2220, 722, 440, 320, "lavender"),    // 第二平台 x:2220~2660
+          R(2660, 482, 420, 560, "berry"),       // 高墙 1：x=2660 顶面 482（高 240）
+          R(3340, 282, 360, 760, "mint"),        // 远跳高台：x=3340（与 3080 间距 260、高差 200）
+          R(3960, 282, 420, 760, "lavender"),    // 中段高台 x:3960~4380（间距 260）
+          R(4700, 320, 820, 700, "mint")         // 终点高台 x:4700~5520
+        ],
+        spikes: [
+          { x: 380, y: 706, w: 480, h: 16 }      // 长地刺带：喷果冻盖住变液态滑过去！
+        ],
+        movers: [
+          { x: 3765, y: 282, w: 130, h: 24, baseY: 282, amp: 110, speed: 1.8, phase: 0 }
+        ],
+        checkpoints: [
+          { x: 1390, y: 722 },
+          { x: 2300, y: 722 },
+          { x: 2780, y: 482 },
+          { x: 4060, y: 282 }
+        ],
+        cherries: [
+          { x: 620, y: 674 },      // 地刺果冻正上方（液态滑过即吃）
+          { x: 2060, y: 711 },     // 窄管中心
+          { x: 2645, y: 555 },     // 高墙 1 攀爬线
+          { x: 3210, y: 230 },     // 跨越高台弧线
+          { x: 4540, y: 180 }      // 冲刺最高点
+        ],
+        signs: [
+          { x: 230, y: 605, lines: ["红色地刺千万别踩！", "往刺上喷果冻盖住 → 按 Shift 潜进去滑过去"] },
+          { x: 2320, y: 605, lines: ["老规矩：钻管 → 喷墙游高墙"] },
+          { x: 3430, y: 170, lines: ["前方有升降小平台", "也可以空中泼果冻连环弹！"] }
+        ]
+      }
+    ];
+
+    // ================= 游戏运行状态 =================
+    const state = {
+      mode: "menu", // 'menu' | 'playing' | 'paused' | 'clear'
+      levelIdx: 0,
+      level: null,
+      time: 0,
+      falls: 0,
+      cherriesGot: 0,
+      checkpoint: { x: 120, y: 700 },
+      camX: 0,
+      camY: 0,
+      shake: 0,
+      clearData: null,
+      best: loadBest()
+    };
+
+    const player = {
+      x: 120, y: 670, vx: 0, vy: 0,
+      hw: HUMAN_HW, hh: HUMAN_HH,
+      dir: 1, onGround: false, inLiquid: false,
+      juice: 100, coyote: 0, jumpBuf: 0,
+      charging: false, charge: 0, chargeFullSfx: false,
+      exitTimer: 0, surgeTimer: 0, fastCharge: 0,
+      invuln: 0, nearWall: 0, wallSide: 0,
+      sqX: 1, sqY: 1, sqVX: 0, sqVY: 0,
+      inJellyColor: JELLY_FILL,
+      shootCd: 0, infuseTimer: 0
+    };
+
+    let blobs = [];       // 果冻液团：{x,y,rx,ry,life,maxLife,wall}
+    let shots = [];       // 飞行果冻弹
+    let particles = [];   // 粒子特效
+    let rings = [];       // 冲击环
+    let floatTexts = [];  // 飘字
+    let cherries = [];    // 本关樱桃副本
+
+    function loadBest() {
+      try { return JSON.parse(localStorage.getItem("jellyrush.best") || "{}"); } catch (_) { return {}; }
+    }
+    function saveBest(b) {
+      try { localStorage.setItem("jellyrush.best", JSON.stringify(b)); } catch (_) {}
+    }
+
+    // ================= 输入系统 =================
+    const keys = {};
+    const mouse = { down: false, x: 0, y: 0, active: false };
+
+    let diveQueued = false;
+    function requestDiveToggle() { diveQueued = true; }
+
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      ensureAudio();
+      keys[e.code] = true;
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyE" || e.code === "KeyC") && !e.repeat) {
+        requestDiveToggle();
+      }
+      if ((e.code === "ArrowDown" || e.code === "KeyS") && !e.repeat && state.mode === "playing" && !player.inLiquid) {
+        // 在果冻上按 ↓ 或 S 可快速下潜（若附近有果冻）
+        if (nearbyBlobForDive()) requestDiveToggle();
+      }
+      if (e.code === "KeyM" && !e.repeat) toggleMute();
+      if (e.code === "KeyR" && !e.repeat && (state.mode === "playing" || state.mode === "paused" || state.mode === "clear")) {
+        loadLevel(state.levelIdx);
+      }
+      if ((e.code === "Escape" || e.code === "KeyP") && !e.repeat) {
+        if (state.mode === "playing") pauseGame();
+        else if (state.mode === "paused") resumeGame();
+        else if (state.mode === "clear") openMenu();
+      }
+      if (state.mode === "clear" && e.code === "Space" && !e.repeat) {
+        nextLevel();
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+    window.addEventListener("blur", () => {
+      for (const k in keys) keys[k] = false;
+      mouse.down = false;
+      if (state.mode === "playing") pauseGame();
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      ensureAudio();
+      if (e.button === 0) { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; }
+    });
+    window.addEventListener("mouseup", (e) => { if (e.button === 0) mouse.down = false; });
+    window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; });
+    canvas.addEventListener("contextmenu", (e) => { e.preventDefault(); requestDiveToggle(); });
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 2) { ensureAudio(); requestDiveToggle(); }
+    });
+
+    // 触屏简易支持：左半屏拖动控制方向，右下点击喷射/跳跃（桌面优先，保证鼠标键盘完美）
+    let touchMove = null;
+    canvas.addEventListener("touchstart", (e) => {
+      ensureAudio();
+      for (const t of e.changedTouches) {
+        if (t.clientX < VW * 0.5 && !touchMove) touchMove = { id: t.identifier, sx: t.clientX, sy: t.clientY, x: t.clientX, y: t.clientY };
+        else if (t.clientX >= VW * 0.5) { mouse.down = true; mouse.x = t.clientX; mouse.y = t.clientY; }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (touchMove && t.identifier === touchMove.id) { touchMove.x = t.clientX; touchMove.y = t.clientY; }
+      }
+      e.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener("touchend", (e) => {
+      for (const t of e.changedTouches) {
+        if (touchMove && t.identifier === touchMove.id) touchMove = null;
+      }
+      mouse.down = false;
+      e.preventDefault();
+    }, { passive: false });
+
+    function getMoveInput() {
+      let ix = 0, iy = 0;
+      if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+      if (keys.KeyD || keys.ArrowRight) ix += 1;
+      if (keys.KeyW || keys.ArrowUp) iy -= 1;
+      if (keys.KeyS || keys.ArrowDown) iy += 1;
+      if (touchMove) {
+        const dx = touchMove.x - touchMove.sx, dy = touchMove.y - touchMove.sy;
+        const d = Math.hypot(dx, dy);
+        if (d > 8) { ix = clamp(dx / 40, -1, 1); iy = clamp(dy / 40, -1, 1); }
+      }
+      return { ix, iy };
+    }
+    function isJumpHeld() { return !!(keys.Space || keys.KeyK); }
+
+    // ================= AABB 碰撞工具 =================
+    function getSolidRects() {
+      const lv = state.level;
+      const arr = lv.platforms;
+      for (const m of lv.movers) arr.push(m._cur);
+      return arr;
+    }
+
+    // 更新移动平台当前矩形
+    function updateMovers() {
+      for (const m of state.level.movers) {
+        const y = m.baseY + Math.sin(state.time * m.speed + m.phase) * m.amp;
+        if (!m._cur) m._cur = { x: m.x, y, w: m.w, h: m.h, prevY: y };
+        m._cur.prevY = m._cur.y;
+        m._cur.y = y;
+      }
+    }
+
+    function overlapsSolid(cx, cy, hw, hh, skip) {
+      const rects = getSolidRects();
+      for (let i = 0; i < rects.length; i++) {
+        if (i === skip) continue;
+        const r = rects[i];
+        if (cx + hw > r.x && cx - hw < r.x + r.w && cy + hh > r.y && cy - hh < r.y + r.h) return r;
+      }
+      return null;
+    }
+
+    function canFitHuman(cx, cy) {
+      return !overlapsSolid(cx, cy, HUMAN_HW + 1, HUMAN_HH + 0.5, -1);
+    }
+
+    // 分轴移动与碰撞（玩家中心点）
+    function moveHuman(dx, dy) {
+      let onGround = false;
+      // X 轴（最小穿透推离，绝不把嵌墙玩家瞬移到整块平台另一端）
+      player.x += dx;
+      let r = overlapsSolid(player.x, player.y, player.hw, player.hh, -1);
+      if (r) {
+        const leftPos = r.x - player.hw - 0.02, rightPos = r.x + r.w + player.hw + 0.02;
+        player.x = Math.abs(player.x - leftPos) <= Math.abs(player.x - rightPos) ? leftPos : rightPos;
+        player.vx = 0;
+      }
+      // Y 轴（最小穿透推离 + 平台跟随）
+      player.y += dy;
+      r = overlapsSolid(player.x, player.y, player.hw, player.hh, -1);
+      if (r) {
+        const topPos = r.y - player.hh - 0.02, botPos = r.y + r.h + player.hh + 0.02;
+        const toTop = Math.abs(player.y - topPos) <= Math.abs(player.y - botPos);
+        player.y = toTop ? topPos : botPos;
+        if (toTop && player.vy >= 0) onGround = true;
+        player.vy = 0;
+      }
+      // 站立在移动平台上时随平台下沉
+      if (player.onGround) {
+        for (const m of state.level.movers) {
+          if (!m._cur) continue;
+          const c = m._cur;
+          if (Math.abs((player.y + player.hh) - c.prevY) < 6 && player.x + player.hw > c.x && player.x - player.hw < c.x + c.w) {
+            player.y = c.y - player.hh - 0.02;
+          }
+        }
+      }
+      player.onGround = onGround;
+    }
+
+    function moveLiquidCollide(nx, ny) {
+      // 往最近的矩形边推出：即使嵌在墙内也能从最近的一侧干净脱困
+      player.x = nx;
+      let r = overlapsSolid(player.x, player.y, LIQ_HW, LIQ_HH, -1);
+      if (r) {
+        const leftPos = r.x - LIQ_HW - 0.02, rightPos = r.x + r.w + LIQ_HW + 0.02;
+        player.x = Math.abs(nx - leftPos) <= Math.abs(nx - rightPos) ? leftPos : rightPos;
+        player.vx = 0;
+      }
+      player.y = ny;
+      r = overlapsSolid(player.x, player.y, LIQ_HW, LIQ_HH, -1);
+      if (r) {
+        const topPos = r.y - LIQ_HH - 0.02, botPos = r.y + r.h + LIQ_HH + 0.02;
+        player.y = Math.abs(ny - topPos) <= Math.abs(ny - botPos) ? topPos : botPos;
+        player.vy = 0;
+      }
+      return { x: player.x, y: player.y };
+    }
+
+    // ================= 果冻液团（blob） =================
+    function insideBlobAt(x, y, scale = 1) {
+      for (let i = 0; i < blobs.length; i++) {
+        const b = blobs[i];
+        const dx = (x - b.x) / (b.rx * scale), dy = (y - b.y) / (b.ry * scale);
+        if (dx * dx + dy * dy <= 1) return b;
+      }
+      return null;
+    }
+
+    function addBlob(x, y, rx, ry, wall, life = 75) {
+      // 近距离小合并刷新寿命与厚度，稍远则新建独立相邻团（视觉桥接成整片，位置永不漂移）
+      for (const b of blobs) {
+        if (b.wall !== wall) continue;
+        const dx = x - b.x, dy = y - b.y;
+        if (!wall && Math.abs(dx) < Math.min(b.rx, 55) * 0.55 && Math.abs(dy) < 16) {
+          b.rx = Math.min(65, Math.max(b.rx, rx));
+          b.ry = Math.min(21, Math.max(b.ry, ry));
+          b.baseRx = b.rx; b.baseRy = b.ry;
+          b.life = Math.max(b.life, life); b.maxLife = Math.max(b.maxLife, life);
+          return b;
+        }
+        if (wall && Math.abs(dy) < Math.min(b.ry, 40) * 0.6 && Math.abs(dx) < 12) {
+          b.ry = Math.min(48, Math.max(b.ry, ry));
+          b.rx = Math.min(24, Math.max(b.rx, rx));
+          b.baseRx = b.rx; b.baseRy = b.ry;
+          b.life = Math.max(b.life, life); b.maxLife = Math.max(b.maxLife, life);
+          return b;
+        }
+      }
+      const b = { x, y, rx, ry, baseRx: rx, baseRy: ry, life, maxLife: life, wall };
+      blobs.push(b);
+      if (blobs.length > 170) blobs.shift();
+      return b;
+    }
+
+    function spawnJellyAtImpact(hx, hy, p, vx, vy) {
+      const dTop = Math.abs(hy - p.y), dBot = Math.abs(hy - (p.y + p.h));
+      const dL = Math.abs(hx - p.x), dR = Math.abs(hx - (p.x + p.w));
+      const minD = Math.min(dTop, dBot, dL, dR);
+      if (minD === dTop && vy >= -50) {
+        addBlob(hx, p.y + 4, 44, 19, false);
+      } else if (minD === dL || minD === dR) {
+        const wx = (minD === dL) ? (p.x - 6) : (p.x + p.w + 6);
+        addBlob(wx, hy, 21, 34, true);
+      } else {
+        addBlob(hx, p.y + p.h + 4, 26, 16, false);
+      }
+      sfx.splat();
+      spawnParticles(hx, hy, JELLY_FILL, 5, 150, 6);
+      rings.push({ x: hx, y: hy, r: 8, maxR: 36, life: 0.25, maxLife: 0.25, color: JELLY_LIGHT });
+    }
+
+    function fireJelly(ix, iy) {
+      if (player.inLiquid || player.juice < 2.8 || player.shootCd > 0) return;
+      let dx, dy;
+      if (mouse.down) {
+        const wx = mouse.x + state.camX, wy = mouse.y + state.camY;
+        dx = wx - player.x; dy = wy - (player.y - 4);
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        if (Math.abs(dx) > 0.2) player.dir = dx > 0 ? 1 : -1;
+      } else {
+        dx = player.dir; dy = -0.22;
+        const len = Math.hypot(dx, dy); dx /= len; dy /= len;
+      }
+      player.juice -= 2.8;
+      player.shootCd = 0.07;
+      shots.push({
+        x: player.x + dx * 18, y: player.y - 5 + dy * 14,
+        vx: dx * 820 + player.vx * 0.35, vy: dy * 820,
+        life: 0.75
+      });
+      player.sqX = 1.12; player.sqY = 0.9;
+      sfx.shoot();
+    }
+
+    function updateShots(dt) {
+      const rects = getSolidRects();
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        s.life -= dt;
+        s.vy += 1050 * dt;
+        let hit = false;
+        // 小步推进防穿透薄平台
+        const steps = 3;
+        for (let k = 0; k < steps && !hit; k++) {
+          s.x += (s.vx * dt) / steps;
+          s.y += (s.vy * dt) / steps;
+          for (let j = 0; j < rects.length; j++) {
+            const r = rects[j];
+            if (s.x > r.x - 4 && s.x < r.x + r.w + 4 && s.y > r.y - 4 && s.y < r.y + r.h + 4) {
+              spawnJellyAtImpact(s.x, s.y, r, s.vx, s.vy);
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit || s.life <= 0) {
+          if (!hit && s.life <= 0) {
+            // 飞到射程尽头：落点在半空也会凝成一颗小果冻球往下落一点？直接消散成小粒子
+            spawnParticles(s.x, s.y, JELLY_LIGHT, 3, 60, 4);
+          }
+          shots.splice(i, 1);
+        }
+      }
+    }
+
+    function updateBlobs(dt) {
+      for (let i = blobs.length - 1; i >= 0; i--) {
+        const b = blobs[i];
+        b.life -= dt;
+        if (b.life <= 0) { blobs.splice(i, 1); continue; }
+        // 快干涸的最后 8 秒缩小
+        if (b.life < 8) {
+          const k = 0.35 + 0.65 * (b.life / 8);
+          b.rx = b.baseRx * k;
+          b.ry = b.baseRy * k;
+        }
+      }
+    }
+
+    // ================= 液态与人形切换 =================
+    function enterLiquid() {
+      if (player.inLiquid) return;
+      const impactVy = player.vy;
+      player.inLiquid = true;
+      player.hw = LIQ_HW; player.hh = LIQ_HH;
+      player.charging = false; player.charge = 0;
+      player.vx *= 0.6;
+      player.vy = clamp(player.vy * 0.25, -120, 160);
+      player.fastCharge = impactVy > 480 ? 0.6 : 0;
+      player.sqX = 1.45; player.sqY = 0.6;
+      sfx.dive();
+      spawnParticles(player.x, player.y, JELLY_LIGHT, 10, 180, 5);
+      rings.push({ x: player.x, y: player.y, r: 8, maxR: 46, life: 0.32, maxLife: 0.32, color: JELLY_LIGHT });
+    }
+
+    function exitToHuman(nx, ny, keepVx, keepVy) {
+      player.inLiquid = false;
+      player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+      player.x = nx; player.y = ny;
+      player.vx = keepVx; player.vy = keepVy;
+      player.charging = false; player.charge = 0;
+      sfx.surface();
+    }
+
+    // 检查脚下是否有实心地面托底（防止在峡谷上空滑出果冻变人摔死）
+    function hasGroundBelow(tx, feetY) {
+      const rects = getSolidRects();
+      for (const r of rects) {
+        if (tx > r.x - 2 && tx < r.x + r.w + 2 && feetY <= r.y + 6 && feetY >= r.y - 46) return true;
+      }
+      return false;
+    }
+
+    // 液态时尝试在 (tx, ty) 变回人形（保持脚底水平不变抬高中心，且必须脚下有地）
+    function tryHumanizeAt(tx, ty) {
+      const newY = ty + LIQ_HH - HUMAN_HH;
+      if (!hasGroundBelow(tx, newY + HUMAN_HH)) return false;
+      if (canFitHuman(tx, newY) && !pointInSpike(tx, newY, HUMAN_HW, HUMAN_HH)) {
+        exitToHuman(tx, newY, player.vx * 0.85, 0);
+        player.onGround = false;
+        return true;
+      }
+      return false;
+    }
+
+    function computeLiquidJumpVel(chargeVal, ix, iy, wallSide) {
+      if (chargeVal < 0.14) {
+        return { vx: ix !== 0 ? ix * 300 : player.dir * 170, vy: -430, small: true, p: 0 };
+      }
+      const p = clamp(chargeVal / JUMP_CHARGE_MAX, 0.1, 1);
+      if (ix === 0 && (iy < 0 || wallSide !== 0)) {
+        // 墙面蓄力上冲（Squid Surge）：顺着墙直冲上天，初速自带朝墙贴附
+        return { vx: wallSide !== 0 ? wallSide * 230 : 0, vy: -(700 + 420 * p), small: false, p };
+      }
+      if (ix !== 0) {
+        const flat = iy > 0 ? 0.66 : 1.0;
+        return { vx: ix * (300 + 540 * p), vy: -(480 + 440 * p) * flat, small: false, p };
+      }
+      return { vx: player.dir * (260 + 460 * p), vy: -(560 + 380 * p), small: false, p };
+    }
+
+    function doLiquidJump(ix, iy) {
+      const c = player.charge;
+      const oldX = player.x, oldY = player.y;
+      const res = computeLiquidJumpVel(c, ix, iy, player.wallSide);
+      player.inLiquid = false;
+      player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+      // 保持脚底位置不变，避免人形变高后嵌入果冻下方的地面导致横向弹飞
+      player.y = oldY + LIQ_HH - HUMAN_HH;
+      player.charging = false; player.charge = 0;
+
+      const vx = res.vx, vy = res.vy;
+      if (res.small) {
+        player.exitTimer = 0.24;
+        player.surgeTimer = 0;
+        sfx.hop();
+        spawnParticles(oldX, oldY, JELLY_LIGHT, 8, 140, 5);
+      } else {
+        player.exitTimer = 0.3;
+        // 只有墙面竖冲（非左右斜跳且按上或贴墙）才开启墙顶翻越辅助，并记录起跳脚底高度
+        const isWallSurge = (ix === 0 && (iy < 0 || player.wallSide !== 0));
+        player.surgeTimer = isWallSurge ? 0.9 : 0;
+        player.surgeStartFeetY = oldY + LIQ_HH;
+        sfx.launch(res.p);
+        state.shake = Math.max(state.shake, 5 * res.p);
+        rings.push({ x: oldX, y: oldY, r: 12, maxR: 70 * (0.6 + res.p), life: 0.3, maxLife: 0.3, color: JELLY_FILL });
+        spawnParticles(oldX, oldY, JELLY_FILL, 14, 240, 6);
+      }
+      if (vx !== 0) player.dir = vx > 0 ? 1 : -1;
+      player.vx = vx; player.vy = vy;
+      player.sqX = 0.72; player.sqY = 1.38;
+      player.sqVX = 0; player.sqVY = 0;
+      player.onGround = false;
+    }
+
+    // 找角色附近适合潜入的果冻（脚底果冻池或身旁墙面液膜）
+    function nearbyBlobForDive() {
+      let best = null, bestScore = 1e9;
+      const offsets = [];
+      for (let ox = -60; ox <= 60; ox += 12) {
+        for (let oy = -44; oy <= 48; oy += 12) offsets.push([ox, oy]);
+      }
+      for (const b of blobs) {
+        for (const [ox, oy] of offsets) {
+          const px = player.x + ox, py = player.y + oy;
+          const dx = (px - b.x) / (b.rx * 1.15), dy = (py - b.y) / (b.ry * 1.15);
+          if (dx * dx + dy * dy <= 1) {
+            // 墙面果冻膜加权优先（玩家喷完墙按 Shift 就是想爬墙）
+            const score = Math.hypot(ox, oy) + (b.wall ? -35 : 0);
+            if (score < bestScore) { bestScore = score; best = b; }
+          }
+        }
+      }
+      return best;
+    }
+
+    function pointInSpike(cx, cy, hw, hh) {
+      for (const sp of state.level.spikes) {
+        if (cx + hw * 0.8 > sp.x && cx - hw * 0.8 < sp.x + sp.w && cy + hh * 0.85 > sp.y && cy - hh < sp.y + sp.h) {
+          // 液态果冻流体漫过尖刺不会被扎；人形态踩已被果冻覆盖包住的刺也不会受伤
+          if (player.inLiquid) continue;
+          if (insideBlobAt(cx, sp.y + 5, 1.25) || insideBlobAt(cx, sp.y + 10, 1.25)) continue;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // ================= 粒子与飘字 =================
+    function spawnParticles(x, y, color, n, speed, size) {
+      for (let i = 0; i < n; i++) {
+        if (particles.length > 320) particles.shift();
+        const a = Math.random() * TAU, sp = speed * rand(0.35, 1.0);
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: rand(0.3, 0.65), maxLife: 0.65, color, size: size * rand(0.6, 1.2) });
+      }
+    }
+    function spawnFloatText(x, y, text, color) {
+      floatTexts.push({ x, y, text, color: color || "#e8432d", life: 1.0 });
+    }
+
+    let toastTimer = null;
+    function showToast(text, ms = 2000) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+    }
+
+    // ================= 主物理步 =================
+    let prevJumpHeld = false;
+
+    function killAndRespawn(reason) {
+      state.falls += 1;
+      sfx.fail();
+      spawnParticles(player.x, player.y, JELLY_FILL, 22, 260, 7);
+      state.shake = 6;
+      const cp = state.checkpoint;
+      // 果冻保留，只重置玩家到最近检查点
+      player.inLiquid = false;
+      player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+      player.x = cp.x; player.y = cp.y - HUMAN_HH - 2;
+      player.vx = 0; player.vy = 0;
+      player.juice = 100;
+      player.charging = false; player.charge = 0;
+      player.exitTimer = 0.4;
+      player.invuln = 1.0;
+      prevJumpHeld = isJumpHeld();
+      showToast("🍮 " + reason + "，回检查点接着来", 1200);
+    }
+
+    function checkCollectibles() {
+      for (const c of cherries) {
+        if (c.got) continue;
+        const d2 = (player.x - c.x) ** 2 + (player.y - c.y) ** 2;
+        if (d2 < 30 * 30) {
+          c.got = true;
+          state.cherriesGot += 1;
+          sfx.cherry();
+          spawnParticles(c.x, c.y, "#ffd24d", 12, 180, 5);
+          spawnFloatText(c.x, c.y - 18, "🍒 +1", "#e0355c");
+        }
+      }
+      for (const cp of state.level.checkpoints) {
+        if (!cp.active && Math.abs(player.x - cp.x) < 48 && Math.abs(player.y - cp.y) < 80) {
+          cp.active = true;
+          state.checkpoint = { x: cp.x, y: cp.y };
+          sfx.check();
+          spawnParticles(cp.x, cp.y - 40, "#77e0b5", 14, 180, 5);
+          spawnFloatText(cp.x, cp.y - 64, "检查点 ✓", "#1d9c6d");
+        }
+      }
+      const g = state.level.goal;
+      if (Math.abs(player.x - g.x) < 36 && (player.y + player.hh) > g.y - 95 && (player.y - player.hh) < g.y + 12) {
+        completeLevel();
+      }
+    }
+
+    function stepGame(dt) {
+      if (state.mode !== "playing") return;
+      simNow += dt;
+      state.time += dt;
+      updateMovers();
+      updateShots(dt);
+      updateBlobs(dt);
+      updateEffects(dt);
+
+      const { ix, iy } = getMoveInput();
+      const jumpHeld = isJumpHeld();
+      const jumpPressed = jumpHeld && !prevJumpHeld;
+      const jumpReleased = !jumpHeld && prevJumpHeld;
+      prevJumpHeld = jumpHeld;
+
+      if (player.exitTimer > 0) player.exitTimer -= dt;
+      if (player.surgeTimer > 0) player.surgeTimer -= dt;
+      if (player.fastCharge > 0) player.fastCharge -= dt;
+      if (player.invuln > 0) player.invuln -= dt;
+      if (player.shootCd > 0) player.shootCd -= dt;
+
+      // 更新果冻外圈光晕粒子
+      player.sqVX += (1 - player.sqX) * 180 * dt - player.sqVX * 14 * dt;
+      player.sqVY += (1 - player.sqY) * 180 * dt - player.sqVY * 14 * dt;
+      player.sqX += player.sqVX * dt;
+      player.sqY += player.sqVY * dt;
+
+      // 检测贴墙
+      player.wallSide = 0;
+      if (overlapsSolid(player.x - 3.5, player.y, player.hw, Math.max(2, player.hh - 2), -1)) player.wallSide = -1;
+      if (overlapsSolid(player.x + 3.5, player.y, player.hw, Math.max(2, player.hh - 2), -1)) player.wallSide = 1;
+
+      // 主动潜果冻 / 浮出果冻（按 Shift / 鼠标右键 / E / 果冻上按 ↓）
+      if (diveQueued) {
+        diveQueued = false;
+        if (player.inLiquid) {
+          // 主动浮出人形（空间不够高如窄管内则继续留在果冻里游）
+          tryHumanizeAt(player.x, player.y);
+          player.exitTimer = 0.2;
+        } else {
+          const b = nearbyBlobForDive();
+          if (b) {
+            // 直接吸附到果冻最厚、最稳的中心区域再融入，避免贴在果冻皮边缘
+            let placed = false;
+            const cx0 = b.x, cy0 = b.y;
+            const offsets = [[0, 0], [0, -5], [0, 5], [-10, 0], [10, 0], [0, -10], [0, 10], [-18, 0], [18, 0], [0, -15], [0, 15]];
+            for (const [ox, oy] of offsets) {
+              const tx = cx0 + ox, ty = cy0 + oy;
+              if (!overlapsSolid(tx, ty, LIQ_HW + 1, LIQ_HH + 1, -1) && insideBlobAt(tx, ty, 0.8)) {
+                player.x = tx; player.y = ty; placed = true; break;
+              }
+            }
+            if (!placed) {
+              for (let ox = -30; ox <= 30 && !placed; ox += 6) {
+                for (let oy = -18; oy <= 12 && !placed; oy += 6) {
+                  if (!overlapsSolid(cx0 + ox, cy0 + oy, LIQ_HW + 1, LIQ_HH + 1, -1) && insideBlobAt(cx0 + ox, cy0 + oy, 0.85)) {
+                    player.x = cx0 + ox; player.y = cy0 + oy; placed = true;
+                  }
+                }
+              }
+            }
+            if (placed) enterLiquid();
+          } else {
+            spawnFloatText(player.x, player.y - 28, "附近没有果冻", "#9b6b80");
+          }
+        }
+      }
+
+      let justSurged = false;
+      if (player.inLiquid) {
+        player.juice = Math.min(100, player.juice + 52 * dt); // 泡在果冻里快速回汁
+
+        if (player.charging) {
+          player.charge = Math.min(JUMP_CHARGE_MAX * 1.2, player.charge + dt * (player.fastCharge > 0 ? 1.6 : 1.0));
+          if (player.charge >= JUMP_CHARGE_MAX && !player.chargeFullSfx) {
+            player.chargeFullSfx = true;
+            sfx.chargeFull();
+          }
+          if (jumpReleased) { doLiquidJump(ix, iy); justSurged = true; }
+        } else if (jumpPressed) {
+          player.charging = true; player.charge = 0; player.chargeFullSfx = false;
+        }
+
+        if (player.inLiquid) {
+          const speedScale = player.charging ? 0.2 : 1.0;
+          const tvx = ix * LIQ_SPEED * speedScale, tvy = iy * LIQ_SPEED * speedScale;
+          const lerpRate = (ix !== 0 || iy !== 0) ? 26 : 34;
+          player.vx += (tvx - player.vx) * Math.min(1, dt * lerpRate);
+          player.vy += (tvy - player.vy) * Math.min(1, dt * lerpRate);
+
+          // 液态像真正的液体：只受真实墙壁碰撞约束（能钻窄管不穿墙），游动时把身体周围浸润成果冻！
+          // 浸润消耗极少汁，泡在果冻里回汁飞快——绝不卡在任何隐形的椭圆边界上
+          if (player.juice > 3) {
+            player.infuseTimer -= dt;
+            if (player.infuseTimer <= 0) {
+              player.infuseTimer = 0.075;
+              const nearWall = overlapsSolid(player.x - 14, player.y, 3, 5, -1) || overlapsSolid(player.x + 14, player.y, 3, 5, -1);
+              const isWallShape = nearWall && iy !== 0;
+              // 在角色当前位置铺一团果冻（贴地或贴墙），把流过的管道与墙面变成果冻道
+              const py = isWallShape ? player.y : player.y + 4;
+              addBlob(player.x, py, isWallShape ? 16 : 28, isWallShape ? 24 : 17, isWallShape, 65);
+              player.juice -= 1.6;
+            }
+          }
+
+          // 移动：只做真实固体碰撞解算
+          const oldX = player.x, oldY = player.y;
+          moveLiquidCollide(oldX + player.vx * dt, oldY + player.vy * dt);
+
+          // 若果汁耗尽且完全不在任何果冻里 → 液态消失变回人形
+          if (player.juice <= 2 && !insideBlobAt(player.x, player.y, 1.1)) {
+            if (canFitHuman(player.x, player.y)) {
+              player.inLiquid = false; player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+            }
+          }
+
+          player.onGround = false;
+          if (!insideBlobAt(player.x, player.y, 1.15) && pointInSpike(player.x, player.y, player.hw, player.hh)) {
+            killAndRespawn("果冻外面有刺，小心点"); return;
+          }
+          checkCollectibles();
+          if (state.mode !== "playing") return;
+          if (player.y > getDeathY()) { killAndRespawn("掉进云海啦"); return; }
+          updateCamera(dt);
+          return;
+        }
+      }
+
+      // ================= 人形态物理 =================
+      player.juice = Math.min(100, player.juice + 8 * dt);
+
+      if (jumpPressed) player.jumpBuf = 0.13;
+      else player.jumpBuf = Math.max(0, player.jumpBuf - dt);
+      if (player.onGround) player.coyote = 0.1;
+      else player.coyote = Math.max(0, player.coyote - dt);
+
+      if (!justSurged && player.jumpBuf > 0 && (player.onGround || player.coyote > 0)) {
+        player.vy = -JUMP_VEL;
+        player.onGround = false; player.coyote = 0; player.jumpBuf = 0;
+        player.sqX = 0.78; player.sqY = 1.28;
+        sfx.hop();
+        spawnParticles(player.x, player.y + player.hh, "#fff0d8", 6, 110, 4);
+      }
+
+      // 水平驱动（空中保持弹射惯性：顺向不减速、反向可刹车微调，绝不把高速弹飞拽回跑速）
+      if (ix !== 0) player.dir = ix > 0 ? 1 : -1;
+      const tvx = ix * RUN_SPEED;
+      if (player.onGround) {
+        player.vx += (tvx - player.vx) * Math.min(1, dt * 22);
+      } else if (ix !== 0) {
+        if (ix * player.vx >= 0) {
+          if (Math.abs(player.vx) < RUN_SPEED) {
+            const diff = tvx - player.vx, acc = 2200 * dt;
+            player.vx += clamp(diff, -acc, acc);
+          } else {
+            player.vx *= (1 - 0.02 * dt); // 高速弹射惯性保持
+          }
+        } else {
+          const diff = tvx - player.vx, acc = 2100 * dt; // 反向刹车微调落点
+          player.vx += clamp(diff, -acc, acc);
+        }
+      } else {
+        player.vx *= (1 - 0.04 * dt); // 无输入保持惯性微阻力
+      }
+
+      // 重力
+      player.vy = Math.min(1060, player.vy + GRAVITY * dt);
+
+      // 喷果冻
+      if (mouse.down || keys.KeyJ || keys.KeyZ || keys.KeyF) fireJelly(ix, iy);
+
+      moveHuman(player.vx * dt, player.vy * dt);
+
+      // 墙顶翻越辅助：仅限墙面竖冲（surgeTimer>0），且只翻“比起跳脚底高 50px 以上”的高墙顶，绝不吸住自家地板
+      if (player.surgeTimer > 0 && player.vy < 0) {
+        const rects = getSolidRects();
+        for (const r of rects) {
+          if (r.y >= (player.surgeStartFeetY || 0) - 50) continue; // 顶面不够高（如自家地板）直接跳过
+          const bottom = player.y + player.hh;
+          const rightEdge = player.x + player.hw, leftEdge = player.x - player.hw;
+          if (bottom <= r.y + 6 && bottom >= r.y - 80) {
+            if (rightEdge >= r.x - 50 && rightEdge <= r.x + 30 && player.x < r.x) {
+              player.x = r.x + player.hw + 18;
+              player.y = r.y - player.hh - 3;
+              player.vy = -110;
+              player.surgeTimer = 0;
+              sfx.cherry();
+              break;
+            } else if (leftEdge <= r.x + r.w + 50 && leftEdge >= r.x + r.w - 30 && player.x > r.x + r.w) {
+              player.x = r.x + r.w - player.hw - 18;
+              player.y = r.y - player.hh - 3;
+              player.vy = -110;
+              player.surgeTimer = 0;
+              sfx.cherry();
+              break;
+            }
+          }
+        }
+      }
+
+      // 人形态踩刺判定
+      if (pointInSpike(player.x, player.y, player.hw, player.hh)) { killAndRespawn("踩到尖刺啦，喷果冻盖住就能滑过去"); return; }
+      if (player.y > getDeathY()) { killAndRespawn("掉进云海啦"); return; }
+
+      checkCollectibles();
+      if (state.mode !== "playing") return;
+      updateCamera(dt);
+    }
+
+    function getDeathY() {
+      // 云海线在各关最低地面以下约 340px
+      return 1085;
+    }
+
+    function updateEffects(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        p.vy += 500 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+      }
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i];
+        r.life -= dt;
+        if (r.life <= 0) { rings.splice(i, 1); continue; }
+        r.r += (r.maxR - r.r) * Math.min(1, dt * 12);
+      }
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const t = floatTexts[i];
+        t.life -= dt; t.y -= 42 * dt;
+        if (t.life <= 0) floatTexts.splice(i, 1);
+      }
+      state.shake = Math.max(0, state.shake - dt * 25);
+    }
+
+    function updateCamera(dt) {
+      const targetX = player.x - VW * 0.38;
+      const targetY = clamp(player.y - VH * 0.56, -360, 420);
+      state.camX += (targetX - state.camX) * Math.min(1, dt * 7);
+      state.camY += (targetY - state.camY) * Math.min(1, dt * 5);
+    }
+
+    // ================= 关卡与流程 =================
+    function loadLevel(idx) {
+      state.levelIdx = clamp(idx, 0, LEVELS.length - 1);
+      state.level = JSON.parse(JSON.stringify(LEVELS[state.levelIdx])); // 深拷贝，含 movers
+      // 注意：上面 JSON 克隆后 movers 的 _cur 在 updateMovers 重建，tint 保留
+      state.level.movers = LEVELS[state.levelIdx].movers.map(m => ({ ...m, _cur: null }));
+      cherries = state.level.cherries.map(c => ({ x: c.x, y: c.y, got: false }));
+      blobs = []; shots = []; particles = []; rings = []; floatTexts = [];
+      state.time = 0; state.falls = 0; state.cherriesGot = 0;
+      state.checkpoint = { x: state.level.start.x, y: state.level.start.y };
+      player.inLiquid = false; player.hw = HUMAN_HW; player.hh = HUMAN_HH;
+      player.x = state.level.start.x; player.y = state.level.start.y - HUMAN_HH - 2;
+      player.vx = 0; player.vy = 0; player.dir = 1;
+      player.juice = 100; player.charging = false; player.charge = 0;
+      player.exitTimer = 0; player.surgeTimer = 0; player.invuln = 0.6;
+      player.onGround = false; player.sqX = 1; player.sqY = 1;
+      prevJumpHeld = isJumpHeld();
+      state.camX = player.x - VW * 0.38;
+      state.camY = clamp(player.y - VH * 0.56, -360, 420);
+      state.mode = "playing";
+      diveQueued = false;
+      hideAllOverlays();
+      updateStaticHud();
+      // 开局友好提醒
+      if (state.levelIdx === 0) showToast("先往前方地上喷一滩果冻（按住左键），跳进去按住空格蓄力弹飞！", 4200);
+      else if (state.levelIdx === 1) showToast("前方窄管挤不进去：喷果冻融入后变成液态往里流！", 3500);
+      else if (state.levelIdx === 2) showToast("学会空中接力：弹出后在半空往下一座岛喷果冻，落进去再弹！", 3800);
+      else if (state.levelIdx === 3) showToast("地刺别踩：把果冻喷在刺上盖住，融入果冻滑过去！", 3800);
+    }
+
+    function pauseGame() {
+      if (state.mode !== "playing") return;
+      state.mode = "paused";
+      document.getElementById("pauseOverlay").classList.remove("hidden");
+    }
+    function resumeGame() {
+      if (state.mode !== "paused") return;
+      state.mode = "playing";
+      document.getElementById("pauseOverlay").classList.add("hidden");
+      prevJumpHeld = isJumpHeld();
+    }
+    function openMenu() {
+      state.mode = "menu";
+      mouse.down = false;
+      hideAllOverlays();
+      renderLevelGrid();
+      document.getElementById("menuOverlay").classList.remove("hidden");
+    }
+    function hideAllOverlays() {
+      ["menuOverlay", "pauseOverlay", "levelupOverlay", "clearOverlay"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
+    }
+
+    function completeLevel() {
+      state.mode = "clear";
+      mouse.down = false;
+      player.charging = false;
+      sfx.clear();
+      const lv = state.level;
+      const got = state.cherriesGot;
+      const t = state.time;
+      let stars = 1;
+      const missCherry = got < 5;
+      const missTime = t > lv.parTime;
+      if (!missCherry) stars++;
+      if (!missTime) stars++;
+      stars = clamp(stars, 1, 3);
+
+      const prevBest = state.best[state.levelIdx] || 0;
+      state.best[state.levelIdx] = Math.max(prevBest, stars);
+      saveBest(state.best);
+
+      const isLast = state.levelIdx >= LEVELS.length - 1;
+      document.getElementById("clearTitle").textContent = isLast ? "🎉 四关全通！果冻跑酷大师！" : `第 ${state.levelIdx + 1} 关 顺利通关！`;
+      document.getElementById("starsText").textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+      document.getElementById("resTime").textContent = t.toFixed(1) + "s";
+      document.getElementById("resCherry").textContent = got + "/5";
+      document.getElementById("resFalls").textContent = String(state.falls);
+
+      const tips = [];
+      if (missCherry) tips.push(`集齐 5 颗樱桃（还差 ${5 - got} 颗，留心窄管里和高墙上的樱桃）可得樱桃星`);
+      if (missTime) tips.push(`${lv.parTime} 秒内通关（还差 ${(t - lv.parTime).toFixed(1)} 秒，多用蓄力弹远跳）可得速度星`);
+      document.getElementById("resTip").textContent = tips.length ? "冲击三星：" + tips.join("；") : "完美三星！果冻在你的手里像活了一样！";
+      document.getElementById("nextLevelBtn").textContent = isLast ? "再玩一轮（回第 1 关）" : "下一关 →";
+      document.getElementById("clearOverlay").classList.remove("hidden");
+      spawnParticles(player.x, player.y - 20, "#ffd24d", 40, 320, 7);
+    }
+
+    function nextLevel() {
+      const next = (state.levelIdx + 1) % LEVELS.length;
+      loadLevel(next);
+    }
+
+    function renderLevelGrid() {
+      const grid = document.getElementById("levelGrid");
+      grid.innerHTML = "";
+      LEVELS.forEach((lv, i) => {
+        const btn = document.createElement("button");
+        btn.className = "lvBtn";
+        const st = state.best[i] || 0;
+        const starStr = st ? "⭐".repeat(st) + "☆".repeat(3 - st) : "☆☆☆";
+        btn.innerHTML = `<div class="n">第 ${i + 1} 关</div><div class="t">${lv.name}</div><div class="s">${starStr}</div>`;
+        btn.addEventListener("click", () => { ensureAudio(); loadLevel(i); });
+        grid.appendChild(btn);
+      });
+      document.getElementById("continueBtn").textContent = state.mode === "menu" ? "从第 1 关开始" : "继续";
+    }
+
+    function updateStaticHud() {
+      const lv = state.level || LEVELS[0];
+      document.getElementById("levelName").textContent = `第 ${state.levelIdx + 1} 关 · ${lv.name}`;
+    }
+
+    document.getElementById("continueBtn").addEventListener("click", () => { ensureAudio(); loadLevel(0); });
+    document.getElementById("retryBtn").addEventListener("click", (e) => { e.stopPropagation(); ensureAudio(); loadLevel(state.levelIdx); });
+    document.getElementById("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); openMenu(); });
+    document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+    document.getElementById("pauseRestartBtn").addEventListener("click", () => loadLevel(state.levelIdx));
+    document.getElementById("pauseMenuBtn").addEventListener("click", openMenu);
+    document.getElementById("nextLevelBtn").addEventListener("click", nextLevel);
+    document.getElementById("clearMenuBtn").addEventListener("click", openMenu);
+
+    // HUD 每帧轻量更新
+    const juiceBarEl = document.getElementById("juiceBar");
+    const cherryTextEl = document.getElementById("cherryText");
+    const timeTextEl = document.getElementById("timeText");
+    const formBadgeEl = document.getElementById("formBadge");
+    const subHintEl = document.getElementById("subHint");
+
+    function updateHud() {
+      juiceBarEl.style.width = clamp(player.juice, 0, 100).toFixed(0) + "%";
+      cherryTextEl.textContent = `🍒 ${state.cherriesGot} / 5`;
+      timeTextEl.textContent = state.time.toFixed(1) + "s";
+      if (player.inLiquid) {
+        formBadgeEl.classList.add("liquid");
+        formBadgeEl.textContent = player.charging ? `蓄力中 ${Math.round(clamp(player.charge / JUMP_CHARGE_MAX, 0, 1) * 100)}% · 松开空格弹射！` : "🍮 果冻液态 · 方向键游动 · 空格蓄力弹";
+        subHintEl.textContent = "果冻里回满果汁 · Shift/右键浮出果冻 · 轻点空格上岸 · 空格蓄力远弹";
+      } else {
+        formBadgeEl.classList.remove("liquid");
+        formBadgeEl.textContent = player.juice < 15 ? "🧃 果汁快没了 · 站果冻上按 Shift/右键潜进去回汁！" : "人形 · 空格跳 · 左键喷果冻 · 果冻上按 Shift/右键潜入";
+        subHintEl.textContent = "左键朝光标喷果冻 · 键盘按 J 朝前喷 · Shift / 右键 在果冻处潜液";
+      }
+    }
+
+    // ================= 绘制 =================
+    const TINTS = {
+      mint: { side: "#e9b779", top: "#6fe0bf", dark: "#c58e52", speck: "#d8a265" },
+      lavender: { side: "#e6bd83", top: "#c49df2", dark: "#c49358", speck: "#d5a56c" },
+      berry: { side: "#ebc08b", top: "#ff94b5", dark: "#c7955a", speck: "#dba86f" },
+      choco: { side: "#c99568", top: "#9d6847", dark: "#a8774a", speck: "#b68359" },
+      cream: { side: "#ecc388", top: "#ffe09e", dark: "#c9985c", speck: "#d8ab6c" }
+    };
+
+    function drawBackground() {
+      const g = ctx.createLinearGradient(0, 0, 0, VH);
+      g.addColorStop(0, "#bde9ff");
+      g.addColorStop(0.58, "#e3f5ff");
+      g.addColorStop(1, "#fff0e0");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, VW, VH);
+
+      // 太阳光晕
+      const sunX = VW * 0.82 - state.camX * 0.04, sunY = 100 - state.camY * 0.04;
+      const rg = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 200);
+      rg.addColorStop(0, "rgba(255, 245, 200, 0.85)");
+      rg.addColorStop(1, "rgba(255, 245, 200, 0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(sunX - 210, sunY - 210, 420, 420);
+
+      // 远景蛋糕山（视差 0.25）
+      ctx.fillStyle = "#d4ecf7";
+      for (let i = -2; i < 26; i++) {
+        const bx = i * 320 - ((state.camX * 0.25) % 320);
+        const by = VH - 30 - state.camY * 0.1;
+        ctx.beginPath();
+        ctx.arc(bx, by, 140 + (Math.abs(i * 7) % 3) * 38, Math.PI, 0);
+        ctx.fill();
+      }
+
+      // 棉花糖云朵（视差 0.4）
+      for (let i = 0; i < 18; i++) {
+        const span = VW + 500;
+        let cx = ((i * 390 - state.camX * 0.4) % span + span) % span - 250;
+        let cy = 70 + (i % 5) * 85 - state.camY * 0.25 + Math.sin(simNow * 0.5 + i) * 6;
+        drawCloud(cx, cy, 0.8 + (i % 3) * 0.22);
+      }
+
+      // 世界底部梦幻云海（死亡线装饰）
+      const cloudWorldY = getDeathY() - 18;
+      const screenCloudY = cloudWorldY - state.camY;
+      if (screenCloudY < VH + 160) {
+        ctx.fillStyle = "rgba(255, 248, 255, 0.92)";
+        ctx.beginPath();
+        ctx.moveTo(-100, screenCloudY + 400);
+        for (let x = -100; x < VW + 120; x += 46) {
+          const r = 38 + ((x * 13) % 19);
+          ctx.arc(x, screenCloudY + Math.sin(x * 0.04 + simNow) * 8, r, Math.PI, 0, false);
+        }
+        ctx.lineTo(VW + 120, screenCloudY + 400);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    function drawCloud(x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, TAU); ctx.arc(26, -10, 30, 0, TAU);
+      ctx.arc(56, 0, 24, 0, TAU); ctx.arc(26, 10, 24, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPlatforms() {
+      const lv = state.level;
+      const all = [...lv.platforms];
+      for (const m of lv.movers) if (m._cur) all.push(m._cur);
+
+      for (const p of all) {
+        if (p.x + p.w < state.camX - 60 || p.x > state.camX + VW + 60) continue;
+        if (p.y + p.h < state.camY - 60 || p.y > state.camY + VH + 60) continue;
+        const t = TINTS[p.tint] || TINTS.cream;
+        // 饼干体
+        ctx.fillStyle = t.side;
+        roundRectPath(ctx, p.x, p.y, p.w, p.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = t.dark;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, p.x, p.y, p.w, p.h, 10);
+        ctx.stroke();
+
+        // 糖粒装饰点（固定伪随机位置，不闪）
+        ctx.fillStyle = t.speck;
+        const step = 46;
+        for (let sx = p.x + 22; sx < p.x + p.w - 14; sx += step) {
+          for (let sy = p.y + 30; sy < Math.min(p.y + p.h - 14, p.y + 150); sy += 34) {
+            ctx.beginPath();
+            ctx.arc(sx + ((Math.round(sy) * 7) % 11), sy, 2.5, 0, TAU);
+            ctx.fill();
+          }
+        }
+
+        // 顶部厚糖霜（带小波浪下沿）
+        ctx.fillStyle = t.top;
+        roundRectPath(ctx, p.x - 2, p.y - 4, p.w + 4, 18, 9);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        roundRectPath(ctx, p.x + 6, p.y - 1, Math.max(0, p.w - 12), 5, 3);
+        ctx.fill();
+      }
+    }
+
+    function drawSpikes() {
+      for (const sp of state.level.spikes) {
+        const n = Math.floor(sp.w / 16);
+        ctx.fillStyle = "#ff3355";
+        ctx.strokeStyle = "#b81d3a";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x0 = sp.x + i * (sp.w / n);
+          const w = sp.w / n;
+          ctx.moveTo(x0, sp.y + sp.h);
+          ctx.lineTo(x0 + w / 2, sp.y);
+          ctx.lineTo(x0 + w, sp.y + sp.h);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    function drawBlobs() {
+      // 两遍画法合并外轮廓：先画稍大的深色底，再画稍小的主体色，重叠处无杂乱内线
+      const list = blobs.filter(b => b.x + b.rx > state.camX - 40 && b.x - b.rx < state.camX + VW + 40);
+      if (!list.length) return;
+
+      // 相邻同方向液团之间画连接桥，消除椭圆叠在一起的“香肠节”
+      const bridges = [];
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          if (a.wall && b.wall) {
+            if (Math.abs(a.x - b.x) < 18 && Math.abs(a.y - b.y) < (a.ry + b.ry) * 1.2) {
+              const top = Math.min(a.y, b.y), bot = Math.max(a.y, b.y);
+              const cx = (a.x + b.x) / 2, hw = Math.min(a.rx, b.rx) * 0.78, hh = (bot - top) / 2;
+              bridges.push({ x: cx, y: (top + bot) / 2, hw, hh, wall: true });
+            }
+          } else if (!a.wall && !b.wall) {
+            if (Math.abs(a.y - b.y) < 18 && Math.abs(a.x - b.x) < (a.rx + b.rx) * 1.25) {
+              const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
+              const cy = (a.y + b.y) / 2, hw = (right - left) / 2, hh = Math.min(a.ry, b.ry) * 0.76;
+              bridges.push({ x: (left + right) / 2, y: cy, hw, hh, wall: false });
+            }
+          }
+        }
+      }
+
+      ctx.fillStyle = JELLY_DEEP;
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      for (const b of list) {
+        ctx.moveTo(b.x + b.rx + 3, b.y);
+        ctx.ellipse(b.x, b.y, b.rx + 3, b.ry + 2.5, 0, 0, TAU);
+      }
+      ctx.fill();
+      for (const br of bridges) {
+        ctx.fillStyle = JELLY_DEEP;
+        roundRectPath(ctx, br.x - br.hw - 2, br.y - br.hh - 2, (br.hw + 2) * 2, (br.hh + 2) * 2, 6);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = JELLY_FILL;
+      ctx.globalAlpha = 0.94;
+      ctx.beginPath();
+      for (const b of list) {
+        ctx.moveTo(b.x + b.rx, b.y);
+        ctx.ellipse(b.x, b.y, b.rx, b.ry, 0, 0, TAU);
+      }
+      ctx.fill();
+      for (const br of bridges) {
+        ctx.fillStyle = JELLY_FILL;
+        roundRectPath(ctx, br.x - br.hw, br.y - br.hh, br.hw * 2, br.hh * 2, 5);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 果冻油亮高光
+      ctx.fillStyle = "rgba(255, 228, 205, 0.55)";
+      ctx.beginPath();
+      for (const b of list) {
+        if (b.rx < 12 || b.ry < 8) continue;
+        const hx = b.x - b.rx * 0.32, hy = b.y - b.ry * 0.42;
+        ctx.moveTo(hx + b.rx * 0.3, hy);
+        ctx.ellipse(hx, hy, b.rx * 0.3, b.ry * 0.2, -0.2, 0, TAU);
+      }
+      ctx.fill();
+    }
+
+    function drawShots() {
+      for (const s of shots) {
+        ctx.fillStyle = JELLY_DEEP;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 8, 0, TAU); ctx.fill();
+        ctx.fillStyle = JELLY_FILL;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 6.5, 0, TAU); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.beginPath(); ctx.arc(s.x - 2, s.y - 2, 2.2, 0, TAU); ctx.fill();
+      }
+    }
+
+    function drawCherriesAndProps() {
+      const lv = state.level;
+      // 检查点蛋糕旗
+      for (const cp of lv.checkpoints) {
+        ctx.strokeStyle = "#8b5a46";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(cp.x, cp.y); ctx.lineTo(cp.x, cp.y - 64); ctx.stroke();
+        ctx.fillStyle = cp.active ? "#2ec48a" : "#ff85a8";
+        ctx.beginPath();
+        ctx.moveTo(cp.x, cp.y - 64);
+        ctx.lineTo(cp.x + 40, cp.y - 54);
+        ctx.lineTo(cp.x, cp.y - 44);
+        ctx.closePath(); ctx.fill();
+        ctx.font = "20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(cp.active ? "✅" : "🍰", cp.x, cp.y - 20);
+      }
+
+      // 樱桃收集物（带呼吸浮动）
+      for (const c of cherries) {
+        if (c.got) continue;
+        const y = c.y + Math.sin(simNow * 3.5 + c.x * 0.05) * 4;
+        ctx.save();
+        ctx.translate(c.x, y);
+        // 光晕
+        ctx.fillStyle = "rgba(255, 220, 90, 0.28)";
+        ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill();
+        // 樱桃柄
+        ctx.strokeStyle = "#3e9b4f";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(0, -8); ctx.quadraticCurveTo(6, -18, 11, -20); ctx.stroke();
+        // 两颗樱桃
+        ctx.fillStyle = "#ff2e55";
+        ctx.beginPath(); ctx.arc(-5, 3, 8.5, 0, TAU); ctx.arc(7, 5, 7.5, 0, TAU); ctx.fill();
+        ctx.strokeStyle = "#b81434"; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(-5, 3, 8.5, 0, TAU); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.beginPath(); ctx.arc(-8, 0, 2.4, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+
+      // 终点大蛋糕拱门
+      const g = lv.goal;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      // 门柱
+      ctx.fillStyle = "#fff0d6";
+      roundRectPath(ctx, -38, -86, 18, 86, 8); ctx.fill();
+      roundRectPath(ctx, 20, -86, 18, 86, 8); ctx.fill();
+      ctx.strokeStyle = "#d99c6c"; ctx.lineWidth = 2.5;
+      roundRectPath(ctx, -38, -86, 18, 86, 8); ctx.stroke();
+      roundRectPath(ctx, 20, -86, 18, 86, 8); ctx.stroke();
+      // 顶部蛋糕盖
+      ctx.fillStyle = "#ff85a8";
+      roundRectPath(ctx, -48, -108, 96, 26, 12); ctx.fill();
+      ctx.fillStyle = "#ffd966";
+      for (let i = -30; i <= 30; i += 20) {
+        ctx.beginPath(); ctx.arc(i, -110 + Math.sin(simNow * 4 + i) * 2, 6, 0, TAU); ctx.fill();
+      }
+      // 发光门帘
+      const gg = ctx.createLinearGradient(0, -82, 0, 0);
+      gg.addColorStop(0, "rgba(255, 230, 130, 0.85)");
+      gg.addColorStop(1, "rgba(255, 140, 170, 0.45)");
+      ctx.fillStyle = gg;
+      ctx.fillRect(-20, -82, 40, 82);
+      ctx.font = "900 16px sans-serif";
+      ctx.fillStyle = "#8a3b56";
+      ctx.textAlign = "center";
+      ctx.fillText("终点", 0, -52);
+      ctx.restore();
+    }
+
+    function drawSigns() {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const s of state.level.signs) {
+        const f0 = "800 16px 'PingFang SC','Microsoft YaHei',sans-serif";
+        const f1 = "700 14px 'PingFang SC','Microsoft YaHei',sans-serif";
+        ctx.font = f0;
+        let maxW = ctx.measureText(s.lines[0]).width;
+        ctx.font = f1;
+        for (let i = 1; i < s.lines.length; i++) maxW = Math.max(maxW, ctx.measureText(s.lines[i]).width);
+        const w = maxW + 44, h = 44 + s.lines.length * 22;
+        const x = s.x - w / 2, y = s.y - h / 2;
+        ctx.fillStyle = "rgba(110, 70, 90, 0.18)";
+        roundRectPath(ctx, x + 3, y + 5, w, h, 16); ctx.fill();
+        ctx.fillStyle = "rgba(255, 251, 245, 0.96)";
+        roundRectPath(ctx, x, y, w, h, 16); ctx.fill();
+        ctx.strokeStyle = "#ffc3a3"; ctx.lineWidth = 2.5;
+        roundRectPath(ctx, x, y, w, h, 16); ctx.stroke();
+        for (let i = 0; i < s.lines.length; i++) {
+          ctx.font = i === 0 ? f0 : f1;
+          ctx.fillStyle = i === 0 ? "#5d3648" : "#d9482e";
+          ctx.fillText(s.lines[i], s.x, y + 24 + i * 22);
+        }
+      }
+    }
+
+    function drawAimPreview() {
+      if (state.mode !== "playing") return;
+      const { ix, iy } = getMoveInput();
+      if (player.inLiquid && player.charging) {
+        // 抛物线预览：使用与起跳完全相同的速度公式
+        const v = computeLiquidJumpVel(Math.max(player.charge, 0.01), ix, iy, player.wallSide);
+        let px = player.x, py = player.y, vx = v.vx, vy = v.vy;
+        const dt = 0.055;
+        const dots = [];
+        for (let i = 0; i < 26; i++) {
+          vy += GRAVITY * dt;
+          vx *= (1 - 0.04 * dt); // 与无方向输入的微阻力一致
+          px += vx * dt; py += vy * dt;
+          if (overlapsSolid(px, py, 6, 6, -1)) { dots.push({ x: px, y: py, hit: true }); break; }
+          dots.push({ x: px, y: py, hit: false });
+        }
+        for (let i = 0; i < dots.length; i++) {
+          const d = dots[i];
+          ctx.fillStyle = i % 2 === 0 ? "rgba(255, 255, 255, 0.95)" : "rgba(255, 94, 71, 0.9)";
+          ctx.beginPath(); ctx.arc(d.x, d.y, d.hit ? 7 : Math.max(2.5, 5 - i * 0.12), 0, TAU); ctx.fill();
+        }
+        if (dots.length) {
+          const last = dots[dots.length - 1];
+          ctx.strokeStyle = "#ff4f38"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(last.x, last.y, 13, 0, TAU); ctx.stroke();
+        }
+      }
+      // 人形态鼠标准星
+      if (!player.inLiquid && mouse.active) {
+        const mx = mouse.x, my = mouse.y;
+        ctx.strokeStyle = mouse.down ? "#ff4f38" : "rgba(120, 70, 90, 0.5)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(mx, my, 10, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(mx, my, 2.5, 0, TAU); ctx.fillStyle = "#ff4f38"; ctx.fill();
+      }
+    }
+
+    function drawPlayer() {
+      if (state.mode === "menu") return;
+      ctx.save();
+      ctx.translate(player.x, player.y);
+
+      // 蓄力时微压扁
+      let sx = player.sqX, sy = player.sqY;
+      if (player.inLiquid && player.charging) {
+        const p = clamp(player.charge / JUMP_CHARGE_MAX, 0, 1);
+        sx *= (1 + p * 0.25); sy *= (1 - p * 0.25);
+      }
+      ctx.scale(sx, sy);
+
+      if (player.inLiquid) {
+        // 果冻液态：半透明果冻水滴身体 + 露在外面的眼睛和小樱桃
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath(); ctx.ellipse(0, 1, 18, 12, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = player.charging && player.charge >= JUMP_CHARGE_MAX ? "#ffb347" : "#ff7452";
+        ctx.beginPath(); ctx.ellipse(0, 2, 15, 10, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = "#d93d18"; ctx.lineWidth = 2;
+        ctx.stroke();
+        // 小眼睛
+        ctx.fillStyle = "#4b2c3b";
+        ctx.beginPath(); ctx.arc(-5, 0, 2.5, 0, TAU); ctx.arc(5, 0, 2.5, 0, TAU); ctx.fill();
+      } else {
+        // 人形奶白果冻团
+        const w = 13, h = 17;
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        roundRectPath(ctx, -w - 2, -h - 2, (w + 2) * 2, (h + 2) * 2, 11); ctx.fill();
+        const bg = ctx.createLinearGradient(0, -h, 0, h);
+        bg.addColorStop(0, "#fffaf0"); bg.addColorStop(1, "#ffe3c8");
+        ctx.fillStyle = bg;
+        roundRectPath(ctx, -w, -h, w * 2, h * 2, 10); ctx.fill();
+        ctx.strokeStyle = "#d98f66"; ctx.lineWidth = 2;
+        roundRectPath(ctx, -w, -h, w * 2, h * 2, 10); ctx.stroke();
+
+        // 腮红
+        ctx.fillStyle = "rgba(255,130,160,0.65)";
+        ctx.beginPath(); ctx.ellipse(-8, 3, 3, 2, 0, 0, TAU); ctx.ellipse(8, 3, 3, 2, 0, 0, TAU); ctx.fill();
+
+        // 眼睛
+        ctx.fillStyle = "#432635";
+        ctx.beginPath(); ctx.arc(-4.5 * player.dir * 0.3 - 4, -2, 2.2, 0, TAU); ctx.arc(4 + player.dir * 1.5, -2, 2.2, 0, TAU); ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(-4.5 - 0.6, -2.8, 0.8, 0, TAU); ctx.arc(4.4, -2.8, 0.8, 0, TAU); ctx.fill();
+
+        // 小嘴
+        ctx.strokeStyle = "#6b3d4d"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(1, 4, 2.2, 0.1, Math.PI - 0.1); ctx.stroke();
+
+        // 小果冻喷枪（人形态时端着小枪）
+        ctx.save();
+        ctx.translate(player.dir * 8, 4);
+        if (mouse.down && mouse.active) {
+          const wx = mouse.x + state.camX, wy = mouse.y + state.camY;
+          const ang = Math.atan2(wy - player.y, wx - player.x);
+          ctx.rotate(ang);
+          ctx.scale(player.dir, 1); // 保持枪身正立视觉简化
+          ctx.fillStyle = "#ff7b45";
+          roundRectPath(ctx, 0, -4, 15, 8, 3); ctx.fill();
+        } else {
+          ctx.scale(player.dir, 1);
+          ctx.fillStyle = "#ff7b45";
+          roundRectPath(ctx, 0, -4, 14, 8, 3); ctx.fill();
+        }
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath(); ctx.arc(3, 0, 2.5, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+
+      // 头顶标志性小樱桃（任何形态都顶着，露出水面一样）
+      ctx.save();
+      ctx.translate(0, player.inLiquid ? -9 : -17);
+      ctx.strokeStyle = "#3e9b4f"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -2); ctx.quadraticCurveTo(2, -10, 7, -11); ctx.stroke();
+      ctx.fillStyle = "#ff2e55";
+      ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.beginPath(); ctx.arc(-2, -2, 1.8, 0, TAU); ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+
+      // 蓄力圆环（屏幕清晰可读）
+      if (player.inLiquid && player.charging) {
+        const p = clamp(player.charge / JUMP_CHARGE_MAX, 0, 1);
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(player.x, player.y - 30, 12, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = p >= 1 ? "#ffd23e" : "#ff5e3a";
+        ctx.beginPath(); ctx.arc(player.x, player.y - 30, 12, -Math.PI / 2, -Math.PI / 2 + p * TAU); ctx.stroke();
+        if (p >= 1) {
+          ctx.fillStyle = "#e0432c"; ctx.font = "900 12px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("MAX!", player.x, player.y - 48);
+        }
+      }
+    }
+
+    function drawEffects() {
+      for (const r of rings) {
+        ctx.globalAlpha = Math.max(0, r.life / r.maxLife) * 0.7;
+        ctx.strokeStyle = r.color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.font = "900 16px sans-serif"; ctx.textAlign = "center";
+      for (const t of floatTexts) {
+        ctx.globalAlpha = Math.min(1, t.life * 1.4);
+        ctx.fillStyle = t.color;
+        ctx.fillText(t.text, t.x, t.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function roundRectPath(c, x, y, w, h, r) {
+      c.beginPath();
+      c.roundRect(x, y, w, h, r);
+    }
+
+    function render() {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      drawBackground();
+
+      ctx.save();
+      const sx = state.shake > 0.1 ? (Math.random() * 2 - 1) * state.shake : 0;
+      const sy = state.shake > 0.1 ? (Math.random() * 2 - 1) * state.shake : 0;
+      ctx.translate(-Math.round(state.camX) + sx, -Math.round(state.camY) + sy);
+
+      drawPlatforms();
+      drawSpikes();
+      drawSigns();
+      drawCherriesAndProps();
+      drawBlobs();      // 果冻画在刺上面：果冻盖住刺就安全
+      drawShots();
+      drawAimPreview();
+      drawPlayer();
+      drawEffects();
+
+      ctx.restore();
+      updateHud();
+    }
+
+    // ================= 主循环 =================
+    let lastTs = performance.now(), acc = 0;
+    const FIXED_DT = 1 / 120;
+    function frame(ts) {
+      const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts;
+      acc += rawDt;
+      let n = 0;
+      while (acc >= FIXED_DT && n < 8) {
+        stepGame(FIXED_DT);
+        acc -= FIXED_DT;
+        n++;
+      }
+      if (n >= 8) acc = 0;
+      render();
+      requestAnimationFrame(frame);
+    }
+
+    // 初始化菜单与背景展示关卡
+    state.level = JSON.parse(JSON.stringify(LEVELS[0]));
+    state.level.movers = LEVELS[0].movers.map(m => ({ ...m, _cur: null }));
+    cherries = LEVELS[0].cherries.map(c => ({ x: c.x, y: c.y, got: false }));
+    player.x = LEVELS[0].start.x; player.y = LEVELS[0].start.y - HUMAN_HH;
+    state.camX = 0; state.camY = 380;
+    renderLevelGrid();
+    updateStaticHud();
+    requestAnimationFrame(frame);
+
+    // 自动化测试接口
+    window.__game = {
+      state, player, LEVELS,
+      get blobs() { return blobs; },
+      get shots() { return shots; },
+      get cherries() { return cherries; },
+      loadLevel, stepGame,
+      setKeys(map) {
+        for (const k of Object.keys(keys)) keys[k] = false;
+        for (const k of Object.keys(map)) keys[k] = !!map[k];
+      },
+      dive() { requestDiveToggle(); },
+      setMouse(down, x, y) {
+        mouse.down = down;
+        if (x != null) mouse.x = x;
+        if (y != null) mouse.y = y;
+        mouse.active = true;
+      },
+      setJoyInput(ix, iy) {
+        if (ix === 0 && iy === 0) { touchMove = null; return; }
+        touchMove = { id: -1, sx: 0, sy: 0, x: ix * 40, y: iy * 40 };
+      },
+      spawnBlobAt(x, y, rx, ry, wall) { return addBlob(x, y, rx, ry || 22, !!wall); },
+      stepMany(n, dt = 1 / 120) { for (let i = 0; i < n; i++) stepGame(dt); }
+    };
+  })();
+  </script>
+</body>
+</html>
