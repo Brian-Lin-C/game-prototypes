@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>独立游戏试玩版合集</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      background: linear-gradient(160deg, #fff6e8, #ffe6d5);
+      color: #5a3e36;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 56px 20px;
+    }
+    h1 { font-size: 36px; letter-spacing: 2px; margin-bottom: 10px; }
+    .sub { color: #a17666; margin-bottom: 40px; font-size: 15px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 360px)); gap: 24px; width: 100%; max-width: 1000px; justify-content: center; }
+    a.card {
+      display: block; text-decoration: none; color: inherit;
+      background: rgba(255,255,255,0.9); border-radius: 26px; padding: 28px;
+      box-shadow: 0 12px 30px rgba(190, 120, 90, 0.12);
+      border: 3px solid #fff; transition: transform .18s ease, box-shadow .18s ease;
+    }
+    a.card:hover { transform: translateY(-5px) scale(1.01); box-shadow: 0 18px 36px rgba(190, 120, 90, 0.2); }
+    .emoji { font-size: 46px; margin-bottom: 14px; }
+    .tag { display: inline-block; font-size: 12px; background: #ffe0c2; color: #9c5a2b; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+    h2 { font-size: 24px; margin-bottom: 10px; }
+    p { font-size: 14px; line-height: 1.7; color: #866257; margin-bottom: 18px; }
+    .play { font-weight: 700; color: #e26d4f; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <h1>🍡 独立游戏试玩版合集</h1>
+  <div class="sub">所有试玩版均为纯单人网页原型 · 持续同步更新</div>
+  <div class="grid">
+    <a class="card" href="./dandan-tuanzi/">
+      <div class="emoji">🍡🥁</div>
+      <div class="tag">v0.1 手感验证原型</div>
+      <h2>弹弹团子</h2>
+      <p>松手软糯吸震，按住硬弹借力。没有跳跃键，靠碰撞反弹跑过木琴与弹珠鼓阵，弹出属于自己的旋律。</p>
+      <div class="play">点开即玩 →</div>
+    </a>
+  </div>
+</body>
+</html>

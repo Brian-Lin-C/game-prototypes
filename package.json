@@ -1,0 +1,10 @@
+{
+  "name": "game-prototypes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "独立游戏试玩版合集仓库（每个子目录为独立试玩版）",
+  "scripts": {
+    "dev": "node server.mjs"
+  }
+}
