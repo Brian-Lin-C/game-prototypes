@@ -7,25 +7,23 @@
     RUG_X: 60, RUG_Y: 48, RUG_W: 840, RUG_H: 504,
     CELL: 4, GW: 210, GH: 126,
 
-    BRUSH_RADIUS: 52, BRUSH_SPACING: 34, BRUSH_MUD_STAMP: 8.8,
-    BRUSH_DRY_OIL_MULT: 0.012, BRUSH_FOAM_OIL_MULT: 0.12, BRUSH_FOAM_MUD_MULT: 1.1,
-    BRUSH_DRY_CRUST_MULT: 0.22, BRUSH_FOAM_CRUST_MULT: 1.5,
+    BRUSH_RADIUS: 54, BRUSH_MUD_DPS: 100,
+    BRUSH_DRY_OIL_MULT: 0.05, BRUSH_FOAM_OIL_MULT: 0.85, BRUSH_FOAM_MUD_MULT: 1.12,
+    BRUSH_DRY_CRUST_MULT: 0.18, BRUSH_FOAM_CRUST_MULT: 1.15,
 
-    FOAM_RADIUS: 64, FOAM_SPACING: 24, FOAM_OIL_STAMP: 0.75,
-    FOAM_DURATION: 6.0, FOAM_WATER_ADD: 5.0,
+    FOAM_RADIUS: 64, FOAM_OIL_DPS: 4.5,
+    FOAM_DURATION: 6.0, FOAM_WATER_DPS: 14,
 
-    SQUEEGEE_HALF_LEN: 84, SQUEEGEE_HALF_THICK: 19,
-    SQUEEGEE_SPACING: 38, SQUEEGEE_REMOVE: 86,
+    SQUEEGEE_HALF_LEN: 84, SQUEEGEE_HALF_THICK: 20,
+    SQUEEGEE_WATER_DPS: 250,
 
     WATER_FROM_DIRT: 0.42, WATER_MAX: 100,
-    EVAP_PER_SEC: 0.35, WATER_AVG_FULL_PCT: 55,
+    EVAP_PER_SEC: 0.3, WATER_AVG_FULL_PCT: 55,
 
-    IDLE_STAMP_INTERVAL: 0.2, IDLE_STAMP_POWER: 0.28,
-    COMBO_GRACE: 0.42, COMBO_DECAY_PER_SEC: 48, COMBO_MAX_MULT_BONUS: 0.8,
+    COMBO_GRACE: 0.5, COMBO_DECAY_PER_SEC: 38, COMBO_MAX_MULT_BONUS: 0.8,
 
-    COMPLETE_DIRT_RATIO: 0.996, COMPLETE_WETNESS_PCT: 10,
-    PAR_TIME_SEC: 45, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24,
-    TOOL_SPEED: { brush: 680, foam: 740, squeegee: 980 },
+    COMPLETE_DIRT_RATIO: 0.994, COMPLETE_WETNESS_PCT: 10,
+    PAR_TIME_SEC: 36, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24
   });
 
   const GW = TUNING.GW, GH = TUNING.GH, N = GW * GH, CELL = TUNING.CELL;
@@ -102,7 +100,7 @@
     times: { t25: null, t50: null, t75: null },
     metrics: { dryOilSec: 0, switches: 0, maxCombo: 1, deliveries: 0 },
     hintPos: { x: RX + RW * 0.5, y: RY + RH * 0.5 },
-    pointer: { x: 480, y: 300, y2: 0, tx: 480, ty: 300, px: 480, py: 300, down: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
+    pointer: { x: 480, y: 300, tx: 480, ty: 300, bladeAngle: 0, px: 480, py: 300, down: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
     visualDirty: true, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
     soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, crustContactSec: 0, fps: 60,
     guideTimer: 0, guide: { mode: "mud", tool: "brush", x: 480, y: 300, label: "", lockUntil: 0, short: "" },
@@ -388,25 +386,25 @@
     };
   }
 
-  function brushStamp(cx, cy, powerScale = 1) {
-    if (S.completed || cx < RX - 60 || cx > RX + RW + 60 || cy < RY - 60 || cy > RY + RH + 60) return;
+  // ================= 跟手判定：只在当前刷头位置按 dt 结算，不沿两点连线铺印章 =================
+  function applyBrushContact(cx, cy, dt) {
+    if (S.completed) return;
     const r = TUNING.BRUSH_RADIUS, r2 = r * r, b = localCellBounds(cx, cy, r), combo = S.comboMult;
-    let removedTotal = 0, anyFoam = false;
     const levelMult = 1 + S.brushLevel * 0.2;
+    let removedTotal = 0, anyFoam = false;
     for (let gy = b.y0; gy <= b.y1; gy++) {
       const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
       for (let gx = b.x0; gx <= b.x1; gx++) {
         const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
         if (d2 > r2) continue;
-        const i = gy * GW + gx, w = 1 - 0.36 * (d2 / r2), m = mudHp[i], o = oilHp[i], c = crustHp[i];
+        const i = gy * GW + gx, w = 1 - 0.28 * (d2 / r2), m = mudHp[i], o = oilHp[i], c = crustHp[i];
         if (m <= 0 && o <= 0 && c <= 0) continue;
         const hasFoam = foam[i] > 0;
         if (hasFoam) anyFoam = true;
-        const baseD = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w;
-        const mDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_MUD_MULT : 1);
-        const oDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_OIL_MULT : TUNING.BRUSH_DRY_OIL_MULT);
-        const cDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_CRUST_MULT : TUNING.BRUSH_DRY_CRUST_MULT);
-        const rm = Math.min(m, mDmg * combo), ro = Math.min(o, oDmg * combo), rc = Math.min(c, cDmg * combo);
+        const baseD = TUNING.BRUSH_MUD_DPS * levelMult * w * dt * combo;
+        const rm = Math.min(m, baseD * (hasFoam ? TUNING.BRUSH_FOAM_MUD_MULT : 1));
+        const ro = Math.min(o, baseD * (hasFoam ? TUNING.BRUSH_FOAM_OIL_MULT : TUNING.BRUSH_DRY_OIL_MULT));
+        const rc = Math.min(c, baseD * (hasFoam ? TUNING.BRUSH_FOAM_CRUST_MULT : TUNING.BRUSH_DRY_CRUST_MULT));
         const oldW = water[i];
         const newW = Math.min(TUNING.WATER_MAX, oldW + (rm + ro + rc) * TUNING.WATER_FROM_DIRT);
         if (rm > 0) { mudHp[i] = m - rm; S.mudSum -= rm; }
@@ -417,48 +415,53 @@
         if (hasFoam) S.foamedCleanedTotal += (ro + rc);
       }
     }
-    if (removedTotal > 0.01) {
+    if (removedTotal > 0.001) {
       S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
-      S.soundEnergy += removedTotal * (anyFoam ? 0.002 : 0.0016);
-      S.heat = Math.min(100, S.heat + (1.6 + Math.min(5.2, removedTotal * 0.045)) * powerScale);
+      S.soundEnergy = Math.min(0.2, S.soundEnergy + removedTotal * 0.0007);
+      S.heat = Math.min(100, S.heat + (14 + Math.min(36, removedTotal * 0.02)) * dt * 2.2);
       S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
       if (S.comboMult > S.metrics.maxCombo) S.metrics.maxCombo = S.comboMult;
-      const count = Math.min(5, Math.ceil(removedTotal / 9));
-      for (let k = 0; k < count; k++) {
-        const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
-        spawnParticle({ x: cx + (Math.random() - 0.5) * 30, y: cy + (Math.random() - 0.5) * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, gravity: 260, life: 0.28 + Math.random() * 0.18, max: 0.46, size: 2.4 + Math.random() * 2.8, color: anyFoam ? "#eefaff" : "#6d523d", type: anyFoam ? "bubble" : "dirt" });
-      }
       if (S.foamedCleanedTotal > 900 && !S.foamPraised) { S.foamPraised = true; S.foamPraiseUntil = S.simTime + 4; }
-      if (anyFoam && Math.random() < 0.6) sound.pop();
+      if (Math.random() < dt * 18) {
+        const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 110;
+        spawnParticle({ x: cx + (Math.random() - 0.5) * 30, y: cy + (Math.random() - 0.5) * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, gravity: 260, life: 0.3 + Math.random() * 0.2, max: 0.5, size: 2.4 + Math.random() * 2.6, color: anyFoam ? "#eefaff" : "#6d523d", type: anyFoam ? "bubble" : "dirt" });
+      }
+      if (anyFoam && Math.random() < dt * 5) sound.pop();
     }
   }
 
-  function foamStamp(cx, cy, powerScale = 1) {
+  function applyFoamContact(cx, cy, dt) {
     if (S.completed) return;
     const r = TUNING.FOAM_RADIUS, r2 = r * r, b = localCellBounds(cx, cy, r);
+    let changed = false;
     for (let gy = b.y0; gy <= b.y1; gy++) {
       const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
       for (let gx = b.x0; gx <= b.x1; gx++) {
         const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
         if (d2 > r2) continue;
-        const i = gy * GW + gx, w = 1 - 0.45 * (d2 / r2);
-        foam[i] = Math.max(foam[i], TUNING.FOAM_DURATION * Math.min(1.2, 0.55 + w * 0.5));
-        const wAdd = Math.min(TUNING.WATER_MAX - water[i], TUNING.FOAM_WATER_ADD * w * powerScale);
+        const i = gy * GW + gx, w = 1 - 0.35 * (d2 / r2);
+        foam[i] = Math.max(foam[i], TUNING.FOAM_DURATION * Math.min(1.1, 0.65 + w * 0.45));
+        const wAdd = Math.min(TUNING.WATER_MAX - water[i], TUNING.FOAM_WATER_DPS * w * dt);
         water[i] += wAdd; S.waterSum += wAdd;
-        if (oilHp[i] > 0) { const ro = Math.min(oilHp[i], TUNING.FOAM_OIL_STAMP * w * powerScale * S.comboMult); oilHp[i] -= ro; S.oilSum -= ro; }
+        if (oilHp[i] > 0) { const ro = Math.min(oilHp[i], TUNING.FOAM_OIL_DPS * w * dt); oilHp[i] -= ro; S.oilSum -= ro; }
+        changed = true;
       }
     }
-    S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
-    S.heat = Math.min(100, S.heat + 0.35 * powerScale);
-    S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
-    sound.pop();
-    for (let k = 0; k < 2; k++) {
-      const a = Math.random() * Math.PI * 2, rr = Math.random() * r * 0.7;
-      spawnParticle({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, vx: (Math.random() - 0.5) * 24, vy: -24 - Math.random() * 30, gravity: -12, life: 0.55 + Math.random() * 0.3, max: 0.85, size: 4 + Math.random() * 6, color: "#f5fdff", type: "foam" });
+    if (changed) {
+      S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
+      S.heat = Math.min(100, S.heat + 5 * dt);
+      S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
+      if (Math.random() < dt * 10) sound.pop();
+      for (let k = 0; k < 1; k++) {
+        if (Math.random() < dt * 24) {
+          const a = Math.random() * Math.PI * 2, rr = Math.random() * r * 0.7;
+          spawnParticle({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, vx: (Math.random() - 0.5) * 20, vy: -22 - Math.random() * 26, gravity: -10, life: 0.5 + Math.random() * 0.25, max: 0.75, size: 4 + Math.random() * 5, color: "#f5fdff", type: "foam" });
+        }
+      }
     }
   }
 
-  function squeegeeStamp(cx, cy, angle, powerScale = 1) {
+  function applySqueegeeContact(cx, cy, angle, dt) {
     if (S.completed) return;
     const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
     const halfL = TUNING.SQUEEGEE_HALF_LEN, halfT = TUNING.SQUEEGEE_HALF_THICK;
@@ -470,51 +473,33 @@
         const wx = RX + (gx + 0.5) * CELL, dx = wx - cx;
         const along = dx * nx + dy * ny, across = dx * ux + dy * uy;
         if (Math.abs(along) > halfL || Math.abs(across) > halfT) continue;
-        const i = gy * GW + gx, edgeFall = clamp((halfL - Math.abs(along)) / 14 + 0.35, 0, 1);
-        const rm = Math.min(water[i], TUNING.SQUEEGEE_REMOVE * edgeFall * powerScale);
-        water[i] -= rm; S.waterSum -= rm; removed += rm; foam[i] *= 0.2;
+        const i = gy * GW + gx, edgeFall = clamp((halfL - Math.abs(along)) / 16 + 0.3, 0, 1);
+        const rm = Math.min(water[i], TUNING.SQUEEGEE_WATER_DPS * edgeFall * dt);
+        water[i] -= rm; S.waterSum -= rm; removed += rm; foam[i] *= 0.92;
       }
     }
-    S.visualDirty = true;
-    if (removed > 0.5) {
-      S.started = true; S.lastWorkAt = S.simTime; S.squeegeeEnergy += removed * 0.004;
-      S.heat = Math.min(100, S.heat + Math.min(2.2, removed * 0.008) * powerScale);
+    if (removed > 0.01) {
+      S.visualDirty = true; S.started = true; S.lastWorkAt = S.simTime;
+      S.squeegeeEnergy = Math.min(0.15, S.squeegeeEnergy + removed * 0.0004);
+      S.heat = Math.min(100, S.heat + Math.min(14, removed * 0.03) * dt * 2);
       S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
-      streaks.push({ x: cx, y: cy, ux: nx, uy: ny, half: halfL * 0.92, life: 0.42, max: 0.42 });
-      if (streaks.length > 36) streaks.shift();
-      for (let k = 0; k < 2; k++) {
-        const side = k ? 1 : -1;
-        spawnParticle({ x: cx + nx * halfL * side * (0.7 + Math.random() * 0.25), y: cy + ny * halfL * side * (0.7 + Math.random() * 0.25), vx: nx * side * (40 + Math.random() * 50) + ux * 40, vy: ny * side * 50 + uy * 40, gravity: 120, life: 0.3 + Math.random() * 0.2, max: 0.5, size: 2 + Math.random() * 2, color: "#bce8f7", type: "water" });
-      }
+      if (Math.random() < dt * 16) streaks.push({ x: cx, y: cy, ux: nx, uy: ny, half: halfL * 0.94, life: 0.32, max: 0.32 });
+      if (streaks.length > 40) streaks.shift();
+    } else if (Math.random() < dt * 8) {
+      // 即使经过偏干处也留下一道淡亮边，刷头动作清晰
+      streaks.push({ x: cx, y: cy, ux: nx, uy: ny, half: halfL * 0.85, life: 0.22, max: 0.22 });
     }
   }
 
-  function stampAt(cx, cy, scale = 1, moveAngle = S.pointer.angle) {
-    if (S.tool === "brush") brushStamp(cx, cy, scale);
-    else if (S.tool === "foam") foamStamp(cx, cy, scale);
-    else squeegeeStamp(cx, cy, moveAngle, scale);
-  }
-
-  function feedMoveTo(x, y) {
-    const p = S.pointer, prevX = p.x, prevY = p.y;
-    const dx = x - prevX, dy = y - prevY, segLen = Math.hypot(dx, dy);
-    if (segLen < 0.001) return;
-    p.angle = Math.atan2(dy, dx); p.px = prevX; p.py = prevY;
-    const spacing = TOOLS[S.tool].spacing;
-    const startDist = p.totalDist, endDist = startDist + segLen;
-    while (p.nextStamp <= endDist) {
-      const t = clamp((p.nextStamp - startDist) / segLen, 0, 1);
-      stampAt(lerp(prevX, x, t), lerp(prevY, y, t), 1, p.angle);
-      p.nextStamp += spacing;
-    }
-    p.totalDist = endDist; p.x = x; p.y = y; p.idleTimer = 0;
-    S.auto.x = x; S.auto.y = y;
+  function applyToolContact(x, y, angle, dt) {
+    if (S.tool === "brush") applyBrushContact(x, y, dt);
+    else if (S.tool === "foam") applyFoamContact(x, y, dt);
+    else applySqueegeeContact(x, y, angle, dt);
   }
 
   function beginStroke(x, y) {
     const p = S.pointer;
-    p.down = true; p.x = x; p.y = y; p.tx = x; p.ty = y; p.px = x; p.py = y; p.totalDist = 0; p.nextStamp = TOOLS[S.tool].spacing; p.idleTimer = 0;
-    stampAt(x, y, 1, p.angle);
+    p.down = true; p.x = x; p.y = y; p.tx = x; p.ty = y; p.px = x; p.py = y; p.idleTimer = 0;
   }
   function endStroke() { S.pointer.down = false; }
 
@@ -522,7 +507,6 @@
     if (!TOOLS[tool] || S.tool === tool) return;
     S.tool = tool;
     if (byUser && S.started && !S.completed) S.metrics.switches++;
-    S.pointer.totalDist = 0; S.pointer.nextStamp = TOOLS[tool].spacing;
     S.pointer.tx = S.pointer.x; S.pointer.ty = S.pointer.y;
     document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === tool));
     updateToolStrip();
@@ -556,7 +540,9 @@
     const dx = tx - S.pointer.x, dy = ty - S.pointer.y, d = Math.hypot(dx, dy);
     if (d < 0.001) return;
     const step = Math.min(d, maxStep);
-    feedMoveTo(S.pointer.x + (dx / d) * step, S.pointer.y + (dy / d) * step);
+    S.pointer.px = S.pointer.x; S.pointer.py = S.pointer.y;
+    S.pointer.x += (dx / d) * step; S.pointer.y += (dy / d) * step;
+    S.pointer.tx = S.pointer.x; S.pointer.ty = S.pointer.y;
   }
 
   function updateAutoDemo(dt) {
@@ -596,7 +582,9 @@
         S.auto.dir *= -1; S.auto.rowY += 42; if (S.auto.rowY > RY + RH - 12) S.auto.rowY = RY + 12;
       }
       const nx = clamp(S.pointer.x + S.auto.dir * 860 * dt, RX + 8, RX + RW - 8);
-      feedMoveTo(nx, lerp(S.pointer.y, S.auto.rowY, Math.min(1, dt * 9)));
+      S.pointer.px = S.pointer.x; S.pointer.py = S.pointer.y;
+      S.pointer.x = nx; S.pointer.y = lerp(S.pointer.y, S.auto.rowY, Math.min(1, dt * 9));
+      S.pointer.bladeAngle = Math.atan2(S.pointer.y - S.pointer.py, S.pointer.x - S.pointer.px);
     }
   }
 
@@ -609,19 +597,7 @@
     S.simTime += dt;
 
     if ($("autoDemoToggle").checked) updateAutoDemo(dt);
-    else if (S.pointer.down && !S.completed) {
-      const p = S.pointer;
-      const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy);
-      const maxTravel = TUNING.TOOL_SPEED[S.tool] * dt;
-      if (dist > 0.25) {
-        const travel = Math.min(dist, maxTravel);
-        feedMoveTo(p.x + (dx / dist) * travel, p.y + (dy / dist) * travel);
-        p.idleTimer = 0;
-      } else {
-        p.idleTimer += dt;
-        if (p.idleTimer >= TUNING.IDLE_STAMP_INTERVAL) { p.idleTimer = 0; stampAt(p.x, p.y, TUNING.IDLE_STAMP_POWER, p.angle); }
-      }
-    }
+    if (S.pointer.down && !S.completed) applyToolContact(S.pointer.x, S.pointer.y, S.pointer.bladeAngle, dt);
 
     if (S.started && !S.completed) S.elapsed += dt;
     if (S.simTime - S.lastWorkAt > TUNING.COMBO_GRACE) S.heat = Math.max(0, S.heat - TUNING.COMBO_DECAY_PER_SEC * dt);
@@ -680,11 +656,11 @@
   }
 
   function checkMilestones() {
-    const list = [["m25", 0.25, "t25", 6, 1], ["m50", 0.50, "t50", 8, 2], ["m75", 0.75, "t75", 8, 3]];
+    const list = [["m10", 0.10, "t10", 0.08, 1], ["m25", 0.25, "t25", 0.12, 2], ["m50", 0.50, "t50", 0.15, 3], ["m75", 0.75, "t75", 0.20, 4]];
     for (const [flag, threshold, tKey, amount, step] of list) {
       if (!S.milestones[flag] && S.clean >= threshold && !S.completed) {
         const payBase = S.patternSpec && S.patternSpec.pool > 0 ? 48 : 40;
-        const payout = Math.round(payBase * [0.15, 0.20, 0.20][step - 1]);
+        const payout = Math.round(payBase * amount);
         S.milestones[flag] = true; S.times[tKey] = S.elapsed;
         S.coins += payout; S.runEarned += payout; S.milestoneCoins += payout; sound.milestone(step);
         addFloatText(S.pointer.x || 480, (S.pointer.y || 300) - 28, `+${payout}g`, "#ffe39a", 25);
@@ -938,7 +914,7 @@
     $("timerChip").textContent = `${S.elapsed.toFixed(1)}s / S线${(TUNING.PAR_TIME_SEC + S.rugSerial * 1.5).toFixed(0)}s`;
     $("waterBar").classList.toggle("wet-alert", !S.completed && S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT);
     $("mTime").textContent = fmtTime(S.elapsed);
-    $("mFirstPay").textContent = fmtTime(S.times.t25);
+    $("mFirstPay").textContent = fmtTime(S.times.t10);
     $("mHalf").textContent = fmtTime(S.times.t50);
     $("mPeakCombo").textContent = `×${S.metrics.maxCombo.toFixed(2)}`;
     $("mDryOil").textContent = fmtTime(S.metrics.dryOilSec);
@@ -1014,7 +990,7 @@
       c.fillStyle = "#477f93"; c.fillRect(-10, -32, 24, 8);
       if (p.down) { c.fillStyle = "rgba(240,252,255,.45)"; c.beginPath(); c.arc(0, 26, TUNING.FOAM_RADIUS * 0.85, 0, Math.PI * 2); c.fill(); }
     } else {
-      c.rotate(p.down ? p.angle + Math.PI / 2 : -0.1);
+      c.rotate(p.bladeAngle + Math.PI / 2);
       c.fillStyle = "#2d4545"; roundRectPath(c, -TUNING.SQUEEGEE_HALF_LEN, -9, TUNING.SQUEEGEE_HALF_LEN * 2, 18, 5); c.fill();
       c.fillStyle = "#171f1f"; c.fillRect(-TUNING.SQUEEGEE_HALF_LEN, 7, TUNING.SQUEEGEE_HALF_LEN * 2, 5);
       c.fillStyle = "#d49a63"; roundRectPath(c, -8, -48, 16, 40, 6); c.fill();
@@ -1164,9 +1140,21 @@
   });
   canvas.addEventListener("pointermove", (e) => {
     if (S.pointer.isVirtual) return;
-    const pt = eventToLogical(e); S.pointer.inside = true;
-    if (S.pointer.down && !S.completed) { S.pointer.tx = pt.x; S.pointer.ty = pt.y; }
-    else { S.pointer.x = pt.x; S.pointer.y = pt.y; S.pointer.tx = pt.x; S.pointer.ty = pt.y; }
+    const pt = eventToLogical(e), p = S.pointer;
+    p.inside = true;
+    const dx = pt.x - p.x, dy = pt.y - p.y, d = Math.hypot(dx, dy);
+    if (d > 3) {
+      const ang = Math.atan2(dy, dx);
+      if (p.tool === "squeegee" || S.tool === "squeegee") {
+        // 角度平滑但位置绝不滞后
+        let diff = ang - p.bladeAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        p.bladeAngle += diff * 0.45;
+      }
+    }
+    p.px = p.x; p.py = p.y;
+    p.x = pt.x; p.y = pt.y; p.tx = pt.x; p.ty = pt.y;
   });
   function pointerUp(e) {
     endStroke();
