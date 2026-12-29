@@ -7,23 +7,24 @@
     RUG_X: 60, RUG_Y: 48, RUG_W: 840, RUG_H: 504,
     CELL: 4, GW: 210, GH: 126,
 
-    BRUSH_RADIUS: 58, BRUSH_SPACING: 16, BRUSH_MUD_STAMP: 13.0,
-    BRUSH_DRY_OIL_MULT: 0.012, BRUSH_FOAM_OIL_MULT: 0.12, BRUSH_FOAM_MUD_MULT: 1.2,
+    BRUSH_RADIUS: 52, BRUSH_SPACING: 17, BRUSH_MUD_STAMP: 11.2,
+    BRUSH_DRY_OIL_MULT: 0.012, BRUSH_FOAM_OIL_MULT: 0.12, BRUSH_FOAM_MUD_MULT: 1.1,
+    BRUSH_DRY_CRUST_MULT: 0.22, BRUSH_FOAM_CRUST_MULT: 1.5,
 
     FOAM_RADIUS: 64, FOAM_SPACING: 24, FOAM_OIL_STAMP: 0.75,
-    FOAM_DURATION: 5.5, FOAM_WATER_ADD: 7.5,
+    FOAM_DURATION: 6.0, FOAM_WATER_ADD: 5.0,
 
-    SQUEEGEE_HALF_LEN: 84, SQUEEGEE_HALF_THICK: 22,
-    SQUEEGEE_SPACING: 38, SQUEEGEE_REMOVE: 52,
+    SQUEEGEE_HALF_LEN: 84, SQUEEGEE_HALF_THICK: 19,
+    SQUEEGEE_SPACING: 38, SQUEEGEE_REMOVE: 86,
 
-    WATER_FROM_DIRT: 0.46, WATER_MAX: 100,
-    EVAP_PER_SEC: 1.2, WETNESS_DENOM_FACTOR: 0.42,
+    WATER_FROM_DIRT: 0.42, WATER_MAX: 100,
+    EVAP_PER_SEC: 0.35, WATER_AVG_FULL_PCT: 55,
 
-    IDLE_STAMP_INTERVAL: 0.16, IDLE_STAMP_POWER: 0.48,
-    COMBO_GRACE: 0.55, COMBO_DECAY_PER_SEC: 32, COMBO_MAX_MULT_BONUS: 1.5,
+    IDLE_STAMP_INTERVAL: 0.2, IDLE_STAMP_POWER: 0.28,
+    COMBO_GRACE: 0.45, COMBO_DECAY_PER_SEC: 42, COMBO_MAX_MULT_BONUS: 0.9,
 
-    COMPLETE_DIRT_RATIO: 0.992, COMPLETE_WETNESS_PCT: 10,
-    PAR_TIME_SEC: 30, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24
+    COMPLETE_DIRT_RATIO: 0.996, COMPLETE_WETNESS_PCT: 10,
+    PAR_TIME_SEC: 38, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24
   });
 
   const GW = TUNING.GW, GH = TUNING.GH, N = GW * GH, CELL = TUNING.CELL;
@@ -45,6 +46,7 @@
 
   const mudHp = new Float32Array(N), mudMax = new Float32Array(N);
   const oilHp = new Float32Array(N), oilMax = new Float32Array(N);
+  const crustHp = new Float32Array(N), crustMax = new Float32Array(N);
   const water = new Float32Array(N), foam = new Float32Array(N);
   const particles = [], floatTexts = [], streaks = [];
 
@@ -54,17 +56,17 @@
     squeegee: { label: "刮水器", spacing: TUNING.SQUEEGEE_SPACING }
   };
   const PATTERNS = [
-    { name: "柴犬团子", sub: "短毛门垫", oilWeight: 0 },
-    { name: "柿子丰收", sub: "短毛花毯", oilWeight: 0.24 },
-    { name: "暖阳花砖", sub: "几何短绒毯", oilWeight: 0.28 },
-    { name: "菱格记忆", sub: "复古门厅毯", oilWeight: 0.3 }
+    { name: "柴犬团子", sub: "短毛门垫", oilWeight: 0, crustCount: 7, stars: "★☆☆" },
+    { name: "柿子丰收", sub: "短毛花毯", oilWeight: 0.24, crustCount: 11, stars: "★★☆" },
+    { name: "暖阳花砖", sub: "几何短绒毯", oilWeight: 0.28, crustCount: 13, stars: "★★☆" },
+    { name: "菱格记忆", sub: "复古门厅毯", oilWeight: 0.3, crustCount: 16, stars: "★★★" }
   ];
 
   const S = {
     tool: "brush", brushLevel: 0, coins: 0, runEarned: 0,
     rugSerial: 0, patternIndex: 0,
     elapsed: 0, started: false, completed: false, bannerShown: false, bannerDelay: 0,
-    clean: 0, wetness: 0, mudSum: 0, oilSum: 0, waterSum: 0, initMud: 1, initOil: 0, initDirt: 1,
+    clean: 0, wetness: 0, mudSum: 0, oilSum: 0, crustSum: 0, waterSum: 0, initMud: 1, initOil: 0, initCrust: 0, initDirt: 1,
     heat: 0, peakCombo: 1, lastWorkAt: -10, comboMult: 1,
     milestones: { m25: false, m50: false, m75: false },
     times: { t25: null, t50: null, t75: null },
@@ -72,7 +74,7 @@
     hintPos: { x: RX + RW * 0.5, y: RY + RH * 0.5 },
     pointer: { x: 480, y: 300, px: 480, py: 300, down: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
     visualDirty: true, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
-    soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, fps: 60,
+    soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, crustContactSec: 0, fps: 60,
     auto: { mode: "scrub", oilPhase: "", angle: 0, phaseTimer: 0, rowY: 64, dir: 1, target: null, retargetTimer: 0, waitNext: 0, x: 480, y: 300 }
   };
 
@@ -228,7 +230,7 @@
   }
 
   function startRug(patternIdx = null) {
-    mudHp.fill(0); mudMax.fill(0); oilHp.fill(0); oilMax.fill(0); water.fill(0); foam.fill(0);
+    mudHp.fill(0); mudMax.fill(0); oilHp.fill(0); oilMax.fill(0); crustHp.fill(0); crustMax.fill(0); water.fill(0); foam.fill(0);
     particles.length = 0; floatTexts.length = 0; streaks.length = 0;
     if (patternIdx !== null) S.patternIndex = patternIdx; else S.patternIndex = S.rugSerial % PATTERNS.length;
     const spec = PATTERNS[S.patternIndex];
@@ -243,7 +245,12 @@
     const oilBlobs = [];
     if (spec.oilWeight > 0) for (let i = 0, n = 9 + Math.floor(rng() * 4); i < n; i++) oilBlobs.push({ x: 80 + rng() * (RW - 160), y: 70 + rng() * (RH - 140), r: 34 + rng() * 44, strength: 0.9 + rng() * 0.3 });
 
-    let mudSum = 0, oilSum = 0;
+    const crustBlobs = [];
+    for (let i = 0; i < spec.crustCount; i++) {
+      const base = blobs[Math.floor(rng() * blobs.length)];
+      crustBlobs.push({ x: base.x + (rng() - 0.5) * 45, y: base.y + (rng() - 0.5) * 45, r: 26 + rng() * 32, strength: 0.8 + rng() * 0.35 });
+    }
+    let mudSum = 0, oilSum = 0, crustSum = 0;
     let bestBlob = blobs[0], bestW = -1;
     for (const b of blobs) { const s = b.strength * b.r; if (s > bestW) { bestW = s; bestBlob = b; } }
     S.hintPos = { x: RX + bestBlob.x, y: RY + bestBlob.y };
@@ -276,23 +283,29 @@
       }
       o = clamp((o + noise * 0.7 - 0.15) / 0.72, 0, 1);
       if (o > 0.25) m *= 0.48;
-      const mm = Math.round(m * 100), om = Math.round(o * 100);
-      mudMax[i] = mm; mudHp[i] = mm; oilMax[i] = om; oilHp[i] = om;
-      mudSum += mm; oilSum += om;
+      let c = 0;
+      for (const cb of crustBlobs) {
+        const d = Math.hypot(lx - cb.x, ly - cb.y) / cb.r;
+        if (d < 1.1) c = Math.max(c, (1.1 - d) * cb.strength * 1.5);
+      }
+      c = clamp((c + noise * 1.3 - 0.12) / 0.72, 0, 1);
+      const mm = Math.round(m * 165), om = Math.round(o * 120), cm = Math.round(c * 155);
+      mudMax[i] = mm; mudHp[i] = mm; oilMax[i] = om; oilHp[i] = om; crustMax[i] = cm; crustHp[i] = cm;
+      mudSum += mm; oilSum += om; crustSum += cm;
     }
-    S.initMud = Math.max(1, mudSum); S.initOil = oilSum; S.initDirt = Math.max(1, mudSum + oilSum);
-    S.mudSum = mudSum; S.oilSum = oilSum; S.waterSum = 0;
+    S.initMud = Math.max(1, mudSum); S.initOil = oilSum; S.initCrust = crustSum; S.initDirt = Math.max(1, mudSum + oilSum + crustSum);
+    S.mudSum = mudSum; S.oilSum = oilSum; S.crustSum = crustSum; S.waterSum = 0;
     S.clean = 0; S.wetness = 0; S.elapsed = 0; S.started = false; S.completed = false; S.bannerShown = false; S.bannerDelay = 0;
     S.heat = 0; S.comboMult = 1; S.peakCombo = 1; S.lastWorkAt = -10;
     S.milestones = { m25: false, m50: false, m75: false }; S.times = { t25: null, t50: null, t75: null };
     S.metrics.dryOilSec = 0; S.metrics.switches = 0; S.metrics.maxCombo = 1;
-    S.shake = 0; S.revealSweep = -1; S.oilContactSec = 0;
+    S.shake = 0; S.revealSweep = -1; S.oilContactSec = 0; S.crustContactSec = 0;
     S.pointer.down = false; S.pointer.totalDist = 0; S.pointer.nextStamp = 0;
-    S.auto.mode = "scrub"; S.auto.angle = 0; S.auto.phaseTimer = 0; S.auto.rowY = 64; S.auto.dir = 1; S.auto.waitNext = 0; S.auto.target = null;
+    S.auto.mode = "scrub"; S.auto.oilPhase = ""; S.auto.angle = 0; S.auto.phaseTimer = 0; S.auto.rowY = 64; S.auto.dir = 1; S.auto.waitNext = 0; S.auto.target = null;
     S.auto.x = S.hintPos.x; S.auto.y = S.hintPos.y;
     S.visualDirty = true;
     drawPattern(S.patternIndex);
-    $("rugTitleChip").textContent = `${spec.name} · ${spec.sub}`;
+    $("rugTitleChip").textContent = `${spec.name} · ${spec.sub} · ${spec.stars}`;
     $("deliverBanner").classList.add("hidden");
     $("autoDemoToggle").checked = false;
     S.pointer.isVirtual = false;
@@ -326,19 +339,22 @@
       for (let gx = b.x0; gx <= b.x1; gx++) {
         const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
         if (d2 > r2) continue;
-        const i = gy * GW + gx, w = 1 - 0.36 * (d2 / r2), m = mudHp[i], o = oilHp[i];
-        if (m <= 0 && o <= 0) continue;
+        const i = gy * GW + gx, w = 1 - 0.36 * (d2 / r2), m = mudHp[i], o = oilHp[i], c = crustHp[i];
+        if (m <= 0 && o <= 0 && c <= 0) continue;
         const hasFoam = foam[i] > 0;
         if (hasFoam) anyFoam = true;
-        const mDmg = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w * (hasFoam ? TUNING.BRUSH_FOAM_MUD_MULT : 1);
-        const oDmg = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w * (hasFoam ? TUNING.BRUSH_FOAM_OIL_MULT : TUNING.BRUSH_DRY_OIL_MULT);
-        const rm = Math.min(m, mDmg * combo), ro = Math.min(o, oDmg * combo);
+        const baseD = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w;
+        const mDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_MUD_MULT : 1);
+        const oDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_OIL_MULT : TUNING.BRUSH_DRY_OIL_MULT);
+        const cDmg = baseD * (hasFoam ? TUNING.BRUSH_FOAM_CRUST_MULT : TUNING.BRUSH_DRY_CRUST_MULT);
+        const rm = Math.min(m, mDmg * combo), ro = Math.min(o, oDmg * combo), rc = Math.min(c, cDmg * combo);
         const oldW = water[i];
-        const newW = Math.min(TUNING.WATER_MAX, oldW + (rm + ro) * TUNING.WATER_FROM_DIRT);
+        const newW = Math.min(TUNING.WATER_MAX, oldW + (rm + ro + rc) * TUNING.WATER_FROM_DIRT);
         if (rm > 0) { mudHp[i] = m - rm; S.mudSum -= rm; }
         if (ro > 0) { oilHp[i] = o - ro; S.oilSum -= ro; }
+        if (rc > 0) { crustHp[i] = c - rc; S.crustSum -= rc; }
         water[i] = newW; S.waterSum += newW - oldW;
-        removedTotal += rm + ro;
+        removedTotal += rm + ro + rc;
       }
     }
     if (removedTotal > 0.01) {
@@ -459,16 +475,18 @@
   function findAutoTarget() {
     let bestScore = -Infinity, bx = S.hintPos.x, by = S.hintPos.y, type = "mud";
     for (let gy = 2; gy < GH - 2; gy += 2) for (let gx = 2; gx < GW - 2; gx += 2) {
-      const i = gy * GW + gx, m = mudHp[i], o = oilHp[i];
-      if (m + o < 0.2) continue;
+      const i = gy * GW + gx, m = mudHp[i], o = oilHp[i], c = crustHp[i];
+      if (m + o + c < 0.2) continue;
       const wx = RX + (gx + 0.5) * CELL, wy = RY + (gy + 0.5) * CELL;
-      const score = (m + o * 1.35) - Math.hypot(wx - S.auto.x, wy - S.auto.y) * 0.42 + hash01(i + Math.floor(S.simTime * 2)) * 18;
-      if (score > bestScore) { bestScore = score; bx = wx; by = wy; type = o > m * 0.85 ? "oil" : "mud"; }
+      const score = (m + o * 1.35 + c * 1.5) - Math.hypot(wx - S.auto.x, wy - S.auto.y) * 0.42 + hash01(i + Math.floor(S.simTime * 2)) * 18;
+      if (score > bestScore) { bestScore = score; bx = wx; by = wy; type = o > m * 0.85 ? "oil" : (c > m * 0.8 ? "crust" : "mud"); }
     }
     return { x: bx, y: by, type };
   }
   function mudHpAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? mudHp[gy * GW + gx] : 0; }
   function oilHpAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? oilHp[gy * GW + gx] : 0; }
+  function crustHpAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? crustHp[gy * GW + gx] : 0; }
+  function dirtAt(x, y) { return mudHpAt(x, y) + oilHpAt(x, y) + crustHpAt(x, y); }
   function foamAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? foam[gy * GW + gx] : 0; }
 
   function moveVirtualToward(tx, ty, maxStep) {
@@ -488,12 +506,12 @@
     S.auto.retargetTimer -= dt; S.auto.phaseTimer += dt;
     if (S.auto.mode === "scrub") {
       if (S.clean >= TUNING.COMPLETE_DIRT_RATIO) { S.auto.mode = "squeegee"; S.auto.phaseTimer = 0; }
-      if (S.auto.retargetTimer <= 0 || !S.auto.target || (mudHpAt(S.auto.target.x, S.auto.target.y) + oilHpAt(S.auto.target.x, S.auto.target.y) < 0.5)) {
+      if (S.auto.retargetTimer <= 0 || !S.auto.target || dirtAt(S.auto.target.x, S.auto.target.y) < 0.5) {
         S.auto.target = findAutoTarget(); S.auto.retargetTimer = 0.32;
       }
       const t = S.auto.target;
       let desiredTool = "brush";
-      if (t.type === "oil") {
+      if (t.type === "oil" || t.type === "crust") {
         const localFoam = averageFoamAround(t.x, t.y);
         if (localFoam < 1.2 && S.auto.oilPhase !== "spray") { S.auto.oilPhase = "spray"; S.auto.phaseTimer = 0; }
         if (S.auto.oilPhase === "spray") {
@@ -550,19 +568,22 @@
 
     if (S.mudSum < 0) S.mudSum = 0;
     if (S.oilSum < 0) S.oilSum = 0;
-    let clean = clamp(1 - (S.mudSum + S.oilSum) / S.initDirt, 0, 1);
+    if (S.crustSum < 0) S.crustSum = 0;
+    let clean = clamp(1 - (S.mudSum + S.oilSum + S.crustSum) / S.initDirt, 0, 1);
     if (clean >= TUNING.COMPLETE_DIRT_RATIO && !S.completed) {
-      S.mudSum = 0; S.oilSum = 0; for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; }
+      S.mudSum = 0; S.oilSum = 0; S.crustSum = 0; for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; crustHp[i] = 0; }
       clean = 1; S.visualDirty = true;
     }
     S.clean = clean;
-    S.wetness = clamp((S.waterSum / (S.initDirt * TUNING.WETNESS_DENOM_FACTOR)) * 100, 0, 100);
+    S.wetness = clamp(((S.waterSum / N) / TUNING.WATER_AVG_FULL_PCT) * 100, 0, 100);
     checkMilestones();
 
     if (!S.completed && S.started && S.pointer.down && S.tool === "brush") {
       const m = mudHpAt(S.pointer.x, S.pointer.y), o = oilHpAt(S.pointer.x, S.pointer.y), f = foamAt(S.pointer.x, S.pointer.y);
       if (o > 4 && f <= 0) { S.oilContactSec += dt; S.metrics.dryOilSec = S.oilContactSec; }
       else S.oilContactSec = Math.max(0, S.oilContactSec - dt * 2);
+      const c = crustHpAt(S.pointer.x, S.pointer.y);
+      if (c > 3 && f <= 0) S.crustContactSec += dt; else S.crustContactSec = Math.max(0, S.crustContactSec - dt * 2);
     }
     if (!S.completed && clean >= TUNING.COMPLETE_DIRT_RATIO && S.wetness <= TUNING.COMPLETE_WETNESS_PCT) completeRug();
     if (S.completed && !S.bannerShown) {
@@ -601,12 +622,12 @@
 
   function completeRug() {
     S.completed = true; endStroke();
-    S.mudSum = 0; S.oilSum = 0;
-    for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; water[i] = 0; foam[i] = 0; }
+    S.mudSum = 0; S.oilSum = 0; S.crustSum = 0;
+    for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; crustHp[i] = 0; water[i] = 0; foam[i] = 0; }
     S.waterSum = 0; S.wetness = 0; S.clean = 1; S.visualDirty = true; S.revealSweep = 0;
     const par = TUNING.PAR_TIME_SEC + S.rugSerial * 1.5;
     let grade = "C";
-    if (S.elapsed <= par && S.metrics.dryOilSec < 6) grade = "S"; else if (S.elapsed <= par * 1.45) grade = "A"; else if (S.elapsed <= par * 2.1) grade = "B";
+    if (S.elapsed <= par && S.metrics.dryOilSec < 5) grade = "S"; else if (S.elapsed <= par * 1.45) grade = "A"; else if (S.elapsed <= par * 2.1) grade = "B";
     const tipMult = { S: 1.3, A: 1.18, B: 1.08, C: 1 }[grade];
     const basePay = 40, alreadyMilestone = 22;
     const totalPay = Math.round(basePay * tipMult), tail = totalPay - alreadyMilestone;
@@ -620,7 +641,7 @@
     }
     $("gradeStamp").textContent = grade;
     $("patternUnlock").textContent = `${PATTERNS[S.patternIndex].name} · 已收入图鉴（原型演示）`;
-    $("deliverSummary").textContent = `用时 ${S.elapsed.toFixed(1)}s · 收入 +${totalPay}g · 峰值 ×${S.metrics.maxCombo.toFixed(2)}`;
+    $("deliverSummary").textContent = `用时 ${S.elapsed.toFixed(1)}s（S线 ${par.toFixed(0)}s）· 收入 +${totalPay}g · 峰值 ×${S.metrics.maxCombo.toFixed(2)}`;
     S.bannerDelay = 0.85;
   }
 
@@ -646,6 +667,8 @@
     const el = $("coachBubble");
     let msg = "", cls = "coach-bubble", title = "", text = "";
     const oilLeft = S.oilSum > S.initOil * 0.05 && S.initOil > 0;
+    const crustLeft = S.crustSum > S.initCrust * 0.06 && S.initCrust > 0;
+    const pointerCrustDry = !S.completed && S.pointer.down && S.tool === "brush" && crustHpAt(S.pointer.x, S.pointer.y) > 4 && foamAt(S.pointer.x, S.pointer.y) <= 0;
     const pointerOilDry = !S.completed && S.pointer.down && S.tool === "brush" && oilHpAt(S.pointer.x, S.pointer.y) > 4 && foamAt(S.pointer.x, S.pointer.y) <= 0;
     if (S.completed) {
       cls += " soft"; msg = "干干净净！欣赏一下花纹，或按空格洗下一张";
@@ -653,9 +676,12 @@
     } else if (pointerOilDry && S.oilContactSec > 0.9) {
       cls += " warn"; msg = "干刷油渍很慢！按 2 喷泡沫软化，再切回刷子";
       title = "油渍要先用泡沫"; text = "干刷油渍效率极低。按 2 或点泡沫枪，在琥珀油斑上喷出白沫，再切 1 刷子。";
+    } else if (pointerCrustDry && S.crustContactSec > 0.8 && oilHpAt(S.pointer.x, S.pointer.y) < 4) {
+      cls += " warn"; msg = "深色硬痂太干难刷！按 2 喷泡沫浸软，再切回刷子";
+      title = "硬痂先泡软"; text = "深褐色干裂硬痂光靠干刷很费劲。泡沫浸润后再刷，硬痂会成片松脱。";
     } else if (S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT) {
-      cls += " soft"; msg = "脏东西清完了！按 3 切刮水器，把脏水一条条刮干";
-      title = "刮水收尾最解压"; text = "湿度降到 10% 以下就能交付。顺着同一方向推刮水器，一条干净分界线会出现。";
+      cls += " soft"; msg = "看蓝色水光区！按 3 切刮水器，把湿的地方刮干";
+      title = "蓝青色区域还湿着"; text = "带青色描边和闪光的区域就是残余水膜。对着蓝区来回刮，湿度降到 10% 以下交付。";
     } else if (!S.started && S.elapsed < 12) {
       msg = "按住并拖动刷子，刷开这块泥印（1 刷 / 2 泡 / 3 刮）";
       title = "先刷开泥印"; text = "直接在泥斑上画圈或来回扫。前 25% 就会掉金币，攒到 15g 能立刻强化刷头。";
@@ -668,12 +694,12 @@
     } else {
       msg = S.clean < 0.25 ? "顺着泥印拖动，第一笔就会有干净条纹" : S.clean < 0.75 ? `洁净度 ${(S.clean * 100).toFixed(0)}%，保持连击倍率清得更快` : "快干净了！留意上方湿度条，必要时刮几下水";
       title = oilLeft ? "分层清洁推进中" : "保持手速与连击";
-      text = oilLeft ? "泥用刷子直接刷，琥珀油斑先喷泡沫再刷，白沫让油渍溶得飞快。" : "连续刷在脏处会把手速连击推到 ×2 以上；刷干净处会断连击。";
+      text = crustLeft && !oilLeft ? "普通棕泥直接刷；深褐色硬痂先用泡沫枪浸软再刷，省力很多。蓝青色是未干水膜。" : oilLeft ? "泥直接刷；油斑与深色硬痂先喷泡沫再刷，又快又爽。蓝青色区域是水膜。" : "连续刷在脏处积累连击（最高 ×1.9）；刷干净处会断连击。";
     }
     if (force || el.dataset.msg !== msg) { el.textContent = msg; el.dataset.msg = msg; }
     el.className = cls;
     $("hintTitle").textContent = title; $("hintText").textContent = text;
-    $("layerChips").textContent = (S.mudSum > 5 ? "泥" : "泥✓") + " · " + (S.initOil > 0 ? (S.oilSum > 5 ? "油" : "油✓") : "无油");
+    $("layerChips").textContent = (S.mudSum > 5 ? "泥" : "泥✓") + "·" + (S.initCrust > 0 ? (S.crustSum > 5 ? "痂" : "痂✓") : "无痂") + "·" + (S.initOil > 0 ? (S.oilSum > 5 ? "油" : "油✓") : "无油");
   }
 
   function updateUI(force) {
@@ -685,7 +711,8 @@
     $("comboBar").style.width = `${S.heat.toFixed(1)}%`;
     $("comboBlock").classList.toggle("hot", S.comboMult >= 1.8);
     $("coinCount").textContent = S.coins;
-    $("timerChip").textContent = `${S.elapsed.toFixed(1)}s`;
+    $("timerChip").textContent = `${S.elapsed.toFixed(1)}s / S线${(TUNING.PAR_TIME_SEC + S.rugSerial * 1.5).toFixed(0)}s`;
+    $("waterBar").classList.toggle("wet-alert", !S.completed && S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT);
     $("mTime").textContent = fmtTime(S.elapsed);
     $("mFirstPay").textContent = fmtTime(S.times.t25);
     $("mHalf").textContent = fmtTime(S.times.t50);
@@ -717,7 +744,7 @@
     S.visualDirty = false;
     const d = pixels;
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-      const i = y * GW + x, p = i * 4, ma = clamp(mudHp[i] / 100, 0, 1), oa = clamp(oilHp[i] / 100, 0, 1), wa = clamp(water[i] / 85, 0, 1), g = grain[i];
+      const i = y * GW + x, p = i * 4, ma = clamp(mudHp[i] / 85, 0, 1), oa = clamp(oilHp[i] / 80, 0, 1), ca = clamp(crustHp[i] / 105, 0, 1), wa = clamp(water[i] / 100, 0, 1), g = grain[i];
       let r = 196 * g, gg = 130 * g, b = 34, a = oa * 0.9;
       if (oa > 0.15) {
         const left = x > 0 ? clamp(oilHp[i - 1] / 100, 0, 1) : 0, up = y > 0 ? clamp(oilHp[i - GW] / 100, 0, 1) : 0;
@@ -725,7 +752,21 @@
       }
       if (ma > 0.005) { const c = compositeOver(r, gg, b, a, 104 * g, 80 * g, 58 * g, ma * 0.97); r = c[0]; gg = c[1]; b = c[2]; a = c[3]; }
       else if (a < 0.001) { r = 0; gg = 0; b = 0; a = 0; }
-      if (wa > 0.01) { const c = compositeOver(r, gg, b, a, 206, 232, 236, 0.34 * wa); r = c[0]; gg = c[1]; b = c[2]; a = c[3]; }
+      if (ca > 0.005) {
+        const crack = grain[i] > 1.05 ? 1.18 : 0.9;
+        const cc = compositeOver(r, gg, b, a, 70 * g * crack, 47 * g * crack, 31 * g * crack, ca * 0.94);
+        r = cc[0]; gg = cc[1]; b = cc[2]; a = cc[3];
+      }
+      if (wa > 0.03) {
+        // 湿纤维冷蓝加深（不是浅白雾），并描出清晰青色水边
+        const wetStrength = clamp(wa / 0.65, 0, 1);
+        const wc = compositeOver(r, gg, b, a, 42, 112, 152, 0.48 * wetStrength);
+        r = wc[0]; gg = wc[1]; b = wc[2]; a = wc[3];
+        const x2 = Math.max(0, x - 2), y2 = Math.max(0, y - 2);
+        const wl = water[y * GW + x2] / 100, wu = water[y2 * GW + x] / 100;
+        const rim = Math.max(0, wa - 0.055) * (wl < 0.06 || wu < 0.06 ? 1.2 : 0.35);
+        if (rim > 0.03) { const ec = compositeOver(r, gg, b, a, 38, 158, 206, Math.min(0.55, rim)); r = ec[0]; gg = ec[1]; b = ec[2]; a = ec[3]; }
+      }
       d[p] = clamp(Math.round(r), 0, 255); d[p + 1] = clamp(Math.round(gg), 0, 255); d[p + 2] = clamp(Math.round(b), 0, 255); d[p + 3] = clamp(Math.round(a * 255), 0, 255);
     }
     dctx.putImageData(dirtImg, 0, 0);
@@ -790,6 +831,22 @@
     }
     ctx.restore();
 
+    // 湿区动态水光闪点：让眼睛立刻锁定未干位置
+    ctx.save();
+    ctx.lineCap = "round";
+    let glints = 0;
+    for (let i = 3; i < N && glints < 34; i += 19) {
+      if (water[i] < 24) continue;
+      const tw = Math.sin(S.simTime * 4.4 + hash01(i + 41) * 25);
+      if (tw < 0.45) continue;
+      const gx = i % GW, gy = (i / GW) | 0;
+      const x = RX + (gx + 0.5) * CELL + (hash01(i + 5) - 0.5) * 12, y = RY + (gy + 0.5) * CELL + (hash01(i + 8) - 0.5) * 12;
+      ctx.strokeStyle = `rgba(235,252,255,${0.3 + tw * 0.32})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - 3.5, y + 2); ctx.lineTo(x + 3.5, y - 2); ctx.stroke();
+      glints++;
+    }
+    ctx.restore();
+
     for (const st of streaks) {
       const a = st.life / st.max;
       ctx.strokeStyle = `rgba(255,255,255,${0.42 * a})`; ctx.lineWidth = 3.5; ctx.lineCap = "round";
@@ -799,19 +856,33 @@
       const pulse = 1 + Math.sin(S.simTime * 4) * 0.12;
       ctx.strokeStyle = "rgba(255,250,220,.85)"; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
       ctx.beginPath(); ctx.arc(S.hintPos.x, S.hintPos.y, 62 * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    } else if (!S.completed && S.clean >= 0.92) {
+    } else if (!S.completed && S.clean >= 0.90) {
       // 收尾防找像素：标出残余小污点的大致位置
       const spots = [];
-      for (let i = 0; i < N && spots.length < 2; i += 4) {
-        if (mudHp[i] + oilHp[i] < 1) continue;
+      for (let i = 0; i < N && spots.length < 3; i += 4) {
+        if (mudHp[i] + oilHp[i] + crustHp[i] < 1) continue;
         const gx = i % GW, gy = (i / GW) | 0;
         const x = RX + (gx + 0.5) * CELL, y = RY + (gy + 0.5) * CELL;
-        if (spots.every((s) => Math.hypot(s.x - x, s.y - y) > 150)) spots.push({ x, y });
+        if (spots.every((s) => Math.hypot(s.x - x, s.y - y) > 125)) spots.push({ x, y });
       }
       const pulse = 1 + Math.sin(S.simTime * 5) * 0.15;
       ctx.strokeStyle = "rgba(235,166,52,.95)"; ctx.lineWidth = 3; ctx.setLineDash([7, 6]);
       for (const sp of spots) { ctx.beginPath(); ctx.arc(sp.x, sp.y, 28 * pulse, 0, Math.PI * 2); ctx.stroke(); }
       ctx.setLineDash([]);
+    }
+    // 污垢已清但还没干时，给最大的残余湿区一圈蓝色提示环
+    if (!S.completed && S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT) {
+      let bestW = 0, bx = RX + RW * 0.5, by = RY + RH * 0.5;
+      for (let gy = 8; gy < GH - 8; gy += 8) for (let gx = 8; gx < GW - 8; gx += 8) {
+        let sum = 0;
+        for (let yy = gy - 8; yy <= gy + 8; yy += 4) for (let xx = gx - 8; xx <= gx + 8; xx += 4) sum += water[yy * GW + xx];
+        if (sum > bestW) { bestW = sum; bx = RX + (gx + 0.5) * CELL; by = RY + (gy + 0.5) * CELL; }
+      }
+      if (bestW > 120) {
+        const pulse = 1 + Math.sin(S.simTime * 4.2) * 0.12;
+        ctx.strokeStyle = "rgba(40,170,225,.95)"; ctx.lineWidth = 3.5; ctx.setLineDash([10, 6]);
+        ctx.beginPath(); ctx.arc(bx, by, 52 * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      }
     }
     if (S.revealSweep >= 0 && S.revealSweep < 1.1) {
       S.revealSweep += 0.025;
@@ -896,7 +967,7 @@
       return {
         tool: S.tool, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel,
         elapsed: S.elapsed, started: S.started, completed: S.completed, bannerShown: S.bannerShown,
-        milestones: { ...S.times }, switches: S.metrics.switches, dryOilSec: S.metrics.dryOilSec,
+        milestones: { ...S.times }, switches: S.metrics.switches, dryOilSec: S.metrics.dryOilSec, crustContactSec: S.crustContactSec, crustRemaining: S.crustSum,
         maxCombo: S.metrics.maxCombo, oilRemaining: S.oilSum, mudRemaining: S.mudSum,
         oilRatio: S.initOil / S.initDirt, deliveries: S.metrics.deliveries, rugSerial: S.rugSerial, fps: S.fps
       };
@@ -904,7 +975,7 @@
     samplePoints(kind = "dirt", count = 30) {
       const pts = [], step = Math.max(1, Math.floor(N / 1400));
       for (let i = (Math.floor(S.simTime * 13) % step); i < N && pts.length < count * 4; i += step) {
-        const ok = kind === "water" ? water[i] > 10 : kind === "oil" ? oilHp[i] > 5 : kind === "mud" ? mudHp[i] > 5 : (mudHp[i] > 5 || oilHp[i] > 5);
+        const ok = kind === "water" ? water[i] > 8 : kind === "oil" ? oilHp[i] > 5 : kind === "mud" ? mudHp[i] > 5 : kind === "crust" ? crustHp[i] > 5 : (mudHp[i] > 5 || oilHp[i] > 5 || crustHp[i] > 5);
         if (ok) { const gx = i % GW, gy = (i / GW) | 0; pts.push({ x: RX + (gx + 0.5) * CELL, y: RY + (gy + 0.5) * CELL }); }
       }
       const out = [];
