@@ -7,7 +7,7 @@
     RUG_X: 60, RUG_Y: 48, RUG_W: 840, RUG_H: 504,
     CELL: 4, GW: 210, GH: 126,
 
-    BRUSH_RADIUS: 54, BRUSH_MUD_DPS: 100,
+    BRUSH_RX: 76, BRUSH_RY: 46, BRUSH_MUD_DPS: 96,
     BRUSH_DRY_OIL_MULT: 0.05, BRUSH_FOAM_OIL_MULT: 0.85, BRUSH_FOAM_MUD_MULT: 1.12,
     BRUSH_DRY_CRUST_MULT: 0.18, BRUSH_FOAM_CRUST_MULT: 1.15,
 
@@ -20,7 +20,7 @@
     WATER_FROM_DIRT: 0.42, WATER_MAX: 100,
     EVAP_PER_SEC: 0.3, WATER_AVG_FULL_PCT: 55,
 
-    COMBO_GRACE: 0.5, COMBO_DECAY_PER_SEC: 38, COMBO_MAX_MULT_BONUS: 0.8,
+    COMBO_GRACE: 1.4, COMBO_DECAY_PER_SEC: 16, COMBO_MAX_MULT_BONUS: 0.25,
 
     COMPLETE_DIRT_RATIO: 0.994, COMPLETE_WETNESS_PCT: 10,
     PAR_TIME_SEC: 36, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24
@@ -100,10 +100,11 @@
     times: { t25: null, t50: null, t75: null },
     metrics: { dryOilSec: 0, switches: 0, maxCombo: 1, deliveries: 0 },
     hintPos: { x: RX + RW * 0.5, y: RY + RH * 0.5 },
-    pointer: { x: 480, y: 300, tx: 480, ty: 300, bladeAngle: 0, px: 480, py: 300, down: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
+    pointer: { x: 480, y: 300, tx: 480, ty: 300, bladeAngle: 0, px: 480, py: 300, down: false, mouseScrub: false, spaceScrub: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
     visualDirty: true, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
     soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, crustContactSec: 0, fps: 60,
-    guideTimer: 0, guide: { mode: "mud", tool: "brush", x: 480, y: 300, label: "", lockUntil: 0, short: "" },
+    guideTimer: 0, guideLevel: "tutorial", guide: { mode: "softStart", tool: "brush", x: 480, y: 300, r: 72, anchorBaseDirt: 0, progress: 0, cycles: 0, anchorId: 0, label: "", short: "" },
+    opMode: "toggle",
     foamedCleanedTotal: 0, foamPraised: false, foamPraiseUntil: 0,
     auto: { mode: "scrub", oilPhase: "", angle: 0, phaseTimer: 0, rowY: 64, dir: 1, target: null, retargetTimer: 0, waitNext: 0, x: 480, y: 300 }
   };
@@ -150,7 +151,7 @@
       if (this.ctx.state === "suspended") this.ctx.resume();
     }
     setLoops(scrubLevel, sqLevel, speedRatio, foamy) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.quietSim) return;
       const now = this.ctx.currentTime;
       this.scrubGain.gain.setTargetAtTime(clamp(scrubLevel, 0, 0.12), now, 0.035);
       this.scrubFilter.frequency.setTargetAtTime((foamy ? 1180 : 860) + speedRatio * 240, now, 0.06);
@@ -158,7 +159,7 @@
       this.sqFilter.frequency.setTargetAtTime(1750 + speedRatio * 650, now, 0.05);
     }
     tone(freq, dur = 0.12, gain = 0.06, type = "sine", delay = 0) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.quietSim) return;
       const t = this.ctx.currentTime + delay;
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -166,7 +167,7 @@
       o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
     }
     pop() {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.quietSim) return;
       const t = performance.now();
       if (t - this.lastPop < 95) return;
       this.lastPop = t;
@@ -354,10 +355,10 @@
     S.milestones = { m25: false, m50: false, m75: false }; S.times = { t25: null, t50: null, t75: null };
     S.metrics.dryOilSec = 0; S.metrics.switches = 0; S.metrics.maxCombo = 1;
     S.shake = 0; S.revealSweep = -1; S.oilContactSec = 0; S.crustContactSec = 0;
-    S.pointer.down = false; S.pointer.totalDist = 0; S.pointer.nextStamp = TUNING.BRUSH_SPACING; S.milestoneCoins = 0;
+    S.pointer.down = false; S.pointer.mouseScrub = false; S.pointer.spaceScrub = false; S.pointer.totalDist = 0; S.pointer.nextStamp = TUNING.BRUSH_SPACING; S.milestoneCoins = 0;
     S.tool = "brush";
     document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === "brush"));
-    S.guide.mode = "mud"; S.guide.tool = "brush"; S.guide.lockUntil = 0; S.guideTimer = 0;
+    S.guide.mode = S.guideLevel === "minimal" ? "free" : "softStart"; S.guide.tool = "brush"; S.guide.cycles = 0; S.guide.anchorId = 0; S.guide.progress = 0; S.guideTimer = 0;
     S.auto.mode = "scrub"; S.auto.oilPhase = ""; S.auto.angle = 0; S.auto.phaseTimer = 0; S.auto.rowY = 64; S.auto.dir = 1; S.auto.waitNext = 0; S.auto.target = null;
     S.auto.x = S.hintPos.x; S.auto.y = S.hintPos.y;
     S.visualDirty = true;
@@ -366,7 +367,7 @@
     $("deliverBanner").classList.add("hidden"); $("coachBubble").classList.remove("hidden");
     $("autoDemoToggle").checked = false;
     S.pointer.isVirtual = false;
-    updateToolStrip(); updateGuideUI(); updateCoachLive(true); updateUI(true);
+    updateToolStrip(); updateGuideUI(); updateCoachLive(true); updateUI(true); updateOpModeUI();
   }
 
   // ================= 粒子浮字 =================
@@ -389,15 +390,15 @@
   // ================= 跟手判定：只在当前刷头位置按 dt 结算，不沿两点连线铺印章 =================
   function applyBrushContact(cx, cy, dt) {
     if (S.completed) return;
-    const r = TUNING.BRUSH_RADIUS, r2 = r * r, b = localCellBounds(cx, cy, r), combo = S.comboMult;
+    const rX = TUNING.BRUSH_RX, rY = TUNING.BRUSH_RY, rMax = Math.max(rX, rY), b = localCellBounds(cx, cy, rMax), combo = S.comboMult;
     const levelMult = 1 + S.brushLevel * 0.2;
     let removedTotal = 0, anyFoam = false;
     for (let gy = b.y0; gy <= b.y1; gy++) {
       const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
       for (let gx = b.x0; gx <= b.x1; gx++) {
-        const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
-        if (d2 > r2) continue;
-        const i = gy * GW + gx, w = 1 - 0.28 * (d2 / r2), m = mudHp[i], o = oilHp[i], c = crustHp[i];
+        const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, dy = wy - cy, nd2 = (dx * dx) / (rX * rX) + (dy * dy) / (rY * rY);
+        if (nd2 > 1) continue;
+        const i = gy * GW + gx, w = 1 - 0.22 * nd2, m = mudHp[i], o = oilHp[i], c = crustHp[i];
         if (m <= 0 && o <= 0 && c <= 0) continue;
         const hasFoam = foam[i] > 0;
         if (hasFoam) anyFoam = true;
@@ -590,10 +591,7 @@
 
   // ================= 主循环 =================
   let lastFrame = performance.now();
-  function frame(now) {
-    const rawDt = (now - lastFrame) / 1000; lastFrame = now;
-    const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
-    S.fps = lerp(S.fps, 1 / Math.max(0.001, rawDt || 0.016), 0.06);
+  function simulateStep(dt, silent = false) {
     S.simTime += dt;
 
     if ($("autoDemoToggle").checked) updateAutoDemo(dt);
@@ -643,15 +641,23 @@
     const scrubLv = S.pointer.down && S.tool === "brush" ? S.soundEnergy : 0;
     const foamLv = S.pointer.down && S.tool === "foam" ? 0.035 : 0;
     const sqLv = S.pointer.down && S.tool === "squeegee" ? Math.max(0.025, S.squeegeeEnergy) : 0;
-    sound.setLoops(Math.min(0.11, scrubLv + foamLv), Math.min(0.12, sqLv), movingSpeed, S.tool === "foam");
+    if (!silent) sound.setLoops(Math.min(0.11, scrubLv + foamLv), Math.min(0.12, sqLv), movingSpeed, S.tool === "foam");
     S.soundEnergy *= 0.75; S.squeegeeEnergy *= 0.72;
 
     if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 20);
-    updateEffects(dt); render();
+    updateEffects(dt);
     S.uiTimer += dt;
     S.guideTimer += dt;
     if (S.guideTimer >= 0.14) { S.guideTimer = 0; updateGuidance(); updateGuideUI(); }
     if (S.uiTimer >= 0.07) { S.uiTimer = 0; updateUI(false); updateCoachLive(false); }
+  }
+
+  function frame(now) {
+    const rawDt = (now - lastFrame) / 1000; lastFrame = now;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
+    S.fps = lerp(S.fps, 1 / Math.max(0.001, rawDt || 0.016), 0.06);
+    simulateStep(dt, false);
+    render();
     requestAnimationFrame(frame);
   }
 
@@ -754,9 +760,9 @@
 
 
   const TOOL_GUIDE_TEXT = {
-    brush: { name: "硬毛刷", when: "普通棕色软泥；已经盖上白沫的油斑与硬痂", avoid: "别干刷琥珀油斑或深色硬痂（很磨时间）" },
-    foam: { name: "泡沫枪", when: "看到琥珀油斑、深褐色硬痂时，先喷一层白沫", avoid: "泡沫枪主要负责‘泡软’，盖完要换刷子刷开" },
-    squeegee: { name: "刮水器", when: "污垢已清、出现浅青湿区或湿度偏高时收尾", avoid: "刮不走干泥和油渍；还有脏污时先切回工具" }
+    brush: { name: "硬毛刷", when: "软泥直线平推；泡沫盖住后的硬痂/油斑", avoid: "油斑和干硬痂没泡软时，别原地硬搓" },
+    foam: { name: "泡沫枪", when: "对准油斑或深褐硬痂，把白沫盖满它", avoid: "喷白沫只是泡软，盖满后要换刷子刷掉" },
+    squeegee: { name: "刮水器", when: "污垢已清、出现浅青湿区时刮干收尾", avoid: "刮不走泥和油；还有脏污先换工具" }
   };
 
   function updateToolStrip() {
@@ -767,13 +773,11 @@
     updateGuideUI();
   }
 
-  function localFoamAvg(cx, cy, rad = 44) { return averageFoamAround(cx, cy, rad); }
-
   function bestCluster(kind) {
     let bestMass = 0, bx = RX + RW * 0.5, by = RY + RH * 0.5;
     for (let gy = 8; gy < GH - 8; gy += 5) for (let gx = 8; gx < GW - 8; gx += 5) {
       const i = gy * GW + gx;
-      if (kind !== "water" && (foam[i] > 1.4)) continue;
+      if (kind !== "water" && foam[i] > 1.4) continue;
       let mass = 0;
       for (let yy = gy - 8; yy <= gy + 8; yy += 4) for (let xx = gx - 8; xx <= gx + 8; xx += 4) {
         const j = yy * GW + xx;
@@ -784,70 +788,128 @@
     return { x: bx, y: by, mass: bestMass };
   }
 
+  function circleDirtStats(cx, cy, rad) {
+    let dirt = 0, foamedDirt = 0;
+    const b = localCellBounds(cx, cy, rad), r2 = rad * rad;
+    for (let gy = b.y0; gy <= b.y1; gy++) for (let gx = b.x0; gx <= b.x1; gx++) {
+      const dx = RX + (gx + 0.5) * CELL - cx, dy = RY + (gy + 0.5) * CELL - cy;
+      if (dx * dx + dy * dy > r2) continue;
+      const i = gy * GW + gx, d = mudHp[i] + oilHp[i] + crustHp[i];
+      dirt += d;
+      if (foam[i] > 0.8) foamedDirt += d;
+    }
+    return { dirt, foamCover: dirt > 0.01 ? foamedDirt / dirt : 1 };
+  }
+
+  function bestUnfoamedSpecial(exclude = []) {
+    let bestMass = 0, bx = 0, by = 0;
+    for (let gy = 10; gy < GH - 10; gy += 6) for (let gx = 10; gx < GW - 10; gx += 6) {
+      const wx = RX + (gx + 0.5) * CELL, wy = RY + (gy + 0.5) * CELL;
+      if (exclude.some((pt) => Math.hypot(pt.x - wx, pt.y - wy) < 120)) continue;
+      let oilM = 0, crustM = 0, foamCnt = 0, cnt = 0;
+      for (let yy = Math.max(0, gy - 12); yy <= Math.min(GH - 1, gy + 12); yy += 3) for (let xx = Math.max(0, gx - 12); xx <= Math.min(GW - 1, gx + 12); xx += 3) {
+        const j = yy * GW + xx;
+        oilM += oilHp[j]; crustM += crustHp[j]; if (foam[j] > 0.8) foamCnt++; cnt++;
+      }
+      const special = Math.max(oilM, crustM * 1.15);
+      const foamRatio = cnt ? foamCnt / cnt : 0;
+      if (foamRatio < 0.2 && special > bestMass) { bestMass = special; bx = wx; by = wy; }
+    }
+    return bestMass >= 1200 ? { x: bx, y: by, mass: bestMass } : null;
+  }
+
+  function beginFoamAnchor(target) {
+    const g = S.guide;
+    const st = circleDirtStats(target.x, target.y, g.r);
+    g.mode = "foamCover"; g.tool = "foam"; g.x = target.x; g.y = target.y;
+    g.anchorId = (g.anchorId || 0) + 1;
+    g.anchorBaseDirt = Math.max(1, st.dirt); g.progress = 0; g.anchorInitForBrush = st.dirt;
+  }
+
   function updateGuidance() {
     const g = S.guide;
+    if (S.guideLevel === "minimal") {
+      // 极简档：不锁目标、不闪工具卡；只保留污垢清完后的湿度提醒
+      g.mode = (!S.completed && S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT) ? "squeegeeHint" : "free";
+      g.tool = null; g.short = "按颜色小抄选择工具，自由清洁";
+      return;
+    }
     if (S.completed) { g.mode = "done"; g.tool = null; g.short = "已交付完成，准备下一张"; return; }
+
     const dirtDone = S.clean >= 0.995;
     if (dirtDone && S.wetness > TUNING.COMPLETE_WETNESS_PCT) {
-      if (g.mode !== "squeegee" || S.simTime - (g.lastWetPick || 0) > 1.2) {
-        const w = bestCluster("water");
-        g.x = w.x; g.y = w.y; g.lastWetPick = S.simTime;
-      }
-      g.mode = "squeegee"; g.tool = "squeegee"; g.label = "按3刮这里"; g.short = "污垢已清，切刮水器刮浅青湿区";
+      if (g.mode !== "squeegee") { const w = bestCluster("water"); g.x = w.x; g.y = w.y; }
+      g.mode = "squeegee"; g.tool = "squeegee"; g.short = "污垢已清：用刮水器刮浅青湿区";
       return;
     }
-    if (S.pointer.down && S.tool === "brush" && !S.pointer.isVirtual && foamAt(S.pointer.x, S.pointer.y) > 0.5) {
-      g.lockUntil = Math.max(g.lockUntil, S.simTime + 1.0);
-    }
-    if (g.mode === "brushFoamed" && S.simTime < g.lockUntil && dirtAt(g.x, g.y) > 0.5) {
-      g.tool = "brush"; g.label = "泡沫软了，按1刷"; g.short = "这块泡沫刚盖好，保持用硬毛刷";
-      return;
-    }
-    if ((g.mode === "sprayOil" || g.mode === "sprayCrust") && localFoamAvg(g.x, g.y) > 1.8 && dirtAt(g.x, g.y) > 0.5) {
-      g.mode = "brushFoamed"; g.tool = "brush"; g.lockUntil = S.simTime + 2.4;
-      g.label = "泡沫软了，按1刷"; g.short = "泡沫已浸软目标，现在切硬毛刷";
-      return;
-    }
-    const oilC = S.initOil > 0 ? bestCluster("oil") : { mass: 0 };
-    const crustC = S.initCrust > 0 ? bestCluster("crust") : { mass: 0 };
-    const useOil = oilC.mass >= crustC.mass * 1.05;
-    const chosen = useOil ? oilC : crustC;
-    const threshold = useOil ? 1400 : 1200;
-    if (chosen.mass >= threshold) {
-      if (localFoamAvg(chosen.x, chosen.y) > 1.8) {
-        g.mode = "brushFoamed"; g.tool = "brush"; g.x = chosen.x; g.y = chosen.y; g.lockUntil = S.simTime + 1.5;
-        g.label = "泡沫软了，按1刷"; g.short = "白沫已覆盖目标，切硬毛刷开刷";
-      } else {
-        g.mode = useOil ? "sprayOil" : "sprayCrust"; g.tool = "foam"; g.x = chosen.x; g.y = chosen.y;
-        g.label = "先按2喷泡沫"; g.short = useOil ? "有琥珀油斑未软化，先拿泡沫枪对准它喷" : "有深褐硬痂未浸软，先用泡沫枪喷湿它";
+    if (dirtDone && S.wetness <= TUNING.COMPLETE_WETNESS_PCT) { g.mode = "free"; g.tool = null; g.short = "正在收尾"; return; }
+
+    if (g.mode === "softStart") {
+      g.tool = "brush"; g.short = "先用椭圆硬毛刷直线平推软泥，清到 20%";
+      if (S.clean >= 0.20 || S.elapsed > 22) {
+        const t = g.cycles < 2 ? bestUnfoamedSpecial() : null;
+        if (t) beginFoamAnchor(t); else { g.mode = "free"; g.tool = null; g.short = "自由清洁：软泥直刷，油/硬痂先泡后刷"; }
       }
       return;
     }
-    g.mode = "mud"; g.tool = "brush"; g.short = "剩余软泥用硬毛刷清理";
+
+    if (g.mode === "foamCover") {
+      // 锚点锁定：绝不换位置，看真实泡沫覆盖率
+      const st = circleDirtStats(g.x, g.y, g.r);
+      g.progress = Math.min(1, st.foamCover);
+      g.tool = "foam"; g.short = `把这一团的白沫盖满（已覆盖 ${(g.progress * 100).toFixed(0)}% / 62%）`;
+      if (st.dirt <= g.anchorBaseDirt * 0.32 || g.progress >= 0.62) {
+        g.mode = "brushTarget"; g.tool = "brush";
+      }
+      return;
+    }
+
+    if (g.mode === "brushTarget") {
+      const st = circleDirtStats(g.x, g.y, g.r);
+      const cleanedRatio = clamp(1 - st.dirt / Math.max(1, g.anchorBaseDirt), 0, 1);
+      g.progress = cleanedRatio;
+      // 若泡沫散尽但圈内还剩很多脏，允许在同一锚点补泡（仍不挪位置）
+      if (cleanedRatio < 0.45 && st.foamCover < 0.12 && st.dirt > g.anchorBaseDirt * 0.4) {
+        g.mode = "foamCover"; g.tool = "foam"; g.short = "这一团泡沫散了，原地补一点泡沫再刷";
+        return;
+      }
+      g.tool = "brush"; g.short = `同一位置换硬毛刷，把这团刷净（${(cleanedRatio * 100).toFixed(0)}%）`;
+      if (cleanedRatio >= 0.65 || st.dirt < 8) {
+        g.cycles++;
+        const next = g.cycles < 2 ? bestUnfoamedSpecial() : null;
+        if (next) beginFoamAnchor(next);
+        else { g.mode = "free"; g.tool = null; g.short = "配方已学会！自由刷软泥，见油/硬痂先泡后刷"; }
+      }
+      return;
+    }
+
+    // free 状态：只在污垢清完时切刮水，平时安静不闪卡
+    g.mode = "free"; g.tool = null; g.short = "自由清洁：软泥直推，油斑/硬痂先泡再刷";
   }
 
   function updateGuideUI() {
     const g = S.guide;
+    const activeTip = S.guideLevel === "tutorial" && ["foamCover", "brushTarget", "squeegee"].includes(g.mode) && !S.completed;
     document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => {
-      const rec = !S.completed && btn.dataset.tool === g.tool;
+      const rec = activeTip && btn.dataset.tool === g.tool;
       btn.classList.toggle("recommended", rec);
+      btn.classList.toggle("free-mode", !activeTip);
       const badge = btn.querySelector(".rec-badge");
-      if (badge && rec) badge.textContent = g.mode === "squeegee" ? "收尾用它" : (g.mode === "brushFoamed" ? "换我刷" : "先用这个");
+      if (badge && rec) badge.textContent = g.mode === "squeegee" ? "收尾用它" : (g.mode === "brushTarget" ? "换我刷" : "先用泡沫");
     });
     if (S.completed) { $("tgNext").textContent = "点击‘下一张’或按空格继续"; return; }
-    const toolName = g.tool ? TOOL_GUIDE_TEXT[g.tool].name : "";
-    $("tgNext").textContent = S.tool === g.tool ? `你正拿着合适的工具：${g.short}` : `建议下一步切「${toolName}」：${g.short}`;
+    if (activeTip && g.tool) $("tgNext").textContent = S.tool === g.tool ? g.short : `建议下一步：${g.short}`;
+    else $("tgNext").textContent = g.short || "自由清洁";
   }
 
   function drawGuideLabel(c, x, y, text, bg) {
     c.save();
-    c.font = '800 14px "Microsoft YaHei", sans-serif';
-    const w = c.measureText(text).width + 26;
-    const lx = clamp(x - w / 2, RX + 4, RX + RW - w - 4), ly = clamp(y - 92, RY + 8, RY + RH - 38);
-    c.fillStyle = bg;
-    roundRectPath(c, lx, ly, w, 30, 15); c.fill();
+    c.font = '800 13px "Microsoft YaHei", sans-serif';
+    const w = c.measureText(text).width + 24;
+    const lx = clamp(x - w / 2, RX + 4, RX + RW - w - 4), ly = clamp(y - 98, RY + 8, RY + RH - 36);
+    c.fillStyle = bg; roundRectPath(c, lx, ly, w, 28, 14); c.fill();
     c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 2; c.stroke();
-    c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, lx + w / 2, ly + 15.5);
+    c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, lx + w / 2, ly + 14.5);
     c.restore();
   }
 
@@ -870,13 +932,13 @@
     } else if (S.simTime < S.foamPraiseUntil) {
       cls += " soft"; msg = "对，就是这样！泡沫浸软后再刷特别省力";
       title = "连泡带刷已经上手"; text = "记住这个顺序：油斑或深褐硬痂先泡白沫，再换刷子刷；学会后可关掉右侧‘地面标签’。";
-    } else if (S.guide.mode === "sprayOil" || S.guide.mode === "sprayCrust") {
+    } else if (S.guide.mode === "foamCover") {
       msg = "看地面虚线圈：先按 2 用泡沫枪在这里喷出白沫";
-      title = S.guide.mode === "sprayOil" ? "琥珀油斑：先喷泡沫" : "深褐硬痂：先泡软";
+      title = "先泡软这一团硬痂/油斑";
       text = "泡沫枪是‘泡软剂’。对准琥珀色虚线圈喷到盖住白沫，指引会接着提示你换硬毛刷。";
-    } else if (S.guide.mode === "brushFoamed") {
+    } else if (S.guide.mode === "brushTarget") {
       msg = "白沫已浸软！按 1 换硬毛刷在这个绿圈里刷开";
-      title = "现在换硬毛刷";
+      title = "同一位置刷净它";
       text = "绿圈里的油斑/硬痂已经泡软，切回 1 硬毛刷在圈内来回搓，很快就松脱。";
     } else if (S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT) {
       cls += " soft"; msg = "看蓝色水光区！按 3 切刮水器，把湿的地方刮干";
@@ -979,9 +1041,16 @@
     c.save(); c.translate(p.x, p.y);
     if (S.tool === "brush") {
       c.rotate(-0.22 + (p.down ? Math.sin(S.simTime * 38) * 0.08 : 0));
-      c.fillStyle = "rgba(40,25,10,.2)"; roundRectPath(c, -34, 10, 76, 26, 10); c.fill();
-      c.fillStyle = "#b87948"; roundRectPath(c, -34, -10, 68, 22, 8); c.fill();
-      c.fillStyle = "#e8cf9c"; roundRectPath(c, -32, 9, 64, 10, 3); c.fill();
+      c.save();
+      c.fillStyle = p.down ? "rgba(120,220,255,.16)" : "rgba(255,255,255,.08)";
+      c.strokeStyle = p.down ? "rgba(90,190,220,.65)" : "rgba(255,255,255,.45)";
+      c.lineWidth = 1.8; c.setLineDash([6, 5]);
+      c.beginPath(); c.ellipse(0, 0, TUNING.BRUSH_RX, TUNING.BRUSH_RY, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.restore();
+      c.rotate(-0.08);
+      c.fillStyle = "rgba(40,25,10,.2)"; roundRectPath(c, -46, 10, 96, 24, 10); c.fill();
+      c.fillStyle = "#b87948"; roundRectPath(c, -48, -8, 96, 20, 8); c.fill();
+      c.fillStyle = "#e8cf9c"; roundRectPath(c, -45, 8, 90, 8, 3); c.fill();
       c.fillStyle = "#d7a56f"; roundRectPath(c, -10, -38, 20, 28, 6); c.fill();
     } else if (S.tool === "foam") {
       c.rotate(0.2);
@@ -1086,18 +1155,21 @@
         if ($("calloutToggle").checked) drawGuideLabel(ctx, bx, by + 8, "按3刮这块湿区", "#258fbd");
       }
     }
+    // 锁定锚点任务圈：任务未完成绝不挪动，圈内实时百分比进度
     const g = S.guide;
-    if (!S.completed && $("calloutToggle").checked && (g.mode === "sprayOil" || g.mode === "sprayCrust" || g.mode === "brushFoamed")) {
-      const isBrush = g.mode === "brushFoamed";
-      const pulse = 1 + Math.sin(S.simTime * 4.5) * 0.1;
+    if (!S.completed && S.guideLevel === "tutorial" && (g.mode === "foamCover" || g.mode === "brushTarget")) {
+      const isBrush = g.mode === "brushTarget";
+      const col = isBrush ? "rgba(42,156,104,.92)" : "rgba(220,140,36,.92)";
       ctx.save();
-      ctx.strokeStyle = isBrush ? "rgba(42,156,104,.96)" : "rgba(224,142,38,.96)";
-      ctx.fillStyle = isBrush ? "rgba(42,156,104,.08)" : "rgba(224,142,38,.09)";
-      ctx.lineWidth = 4; ctx.setLineDash([11, 7]);
-      ctx.beginPath(); ctx.arc(g.x, g.y, 62 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isBrush ? "rgba(42,156,104,.07)" : "rgba(220,140,36,.07)";
+      ctx.strokeStyle = col; ctx.lineWidth = 3.5; ctx.setLineDash([10, 7]);
+      ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.setLineDash([]);
+      // 底部进度弧
+      ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(g.x, g.y, g.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(g.progress, 0, 1)); ctx.stroke();
       ctx.restore();
-      drawGuideLabel(ctx, g.x, g.y, g.label, isBrush ? "#2b9363" : "#d9892b");
+      const txt = isBrush ? `按1刷净 ${(g.progress * 100).toFixed(0)}%` : `按2喷满 ${(g.progress * 100).toFixed(0)}%`;
+      drawGuideLabel(ctx, g.x, g.y, txt, isBrush ? "#2b9363" : "#d48222");
     }
     if (S.revealSweep >= 0 && S.revealSweep < 1.1) {
       S.revealSweep += 0.025;
@@ -1125,6 +1197,25 @@
   }
 
   // ================= 输入绑定 =================
+
+  function syncScrubDown() {
+    const p = S.pointer;
+    p.down = !!(p.mouseScrub || p.spaceScrub);
+  }
+
+  function updateOpModeUI() {
+    const b = $("opModeBtn"), pill = $("scrubStatusPill");
+    if (S.opMode === "toggle") {
+      b.textContent = "操作：省力点按";
+      pill.className = "scrub-status-pill" + (S.pointer.mouseScrub ? " active" : "");
+      pill.textContent = S.pointer.mouseScrub ? "省力模式：刷洗中 · 移动鼠标即可，再点地毯或按 E 停止" : "省力模式：点一下地毯开始刷，再点一下停止（或按住空格刷）";
+    } else {
+      b.textContent = "操作：按住左键";
+      pill.className = "scrub-status-pill hold-mode";
+      pill.textContent = "传统模式：按住鼠标左键刷洗，松开停止（也可按住空格刷）";
+    }
+  }
+
   function eventToLogical(e) {
     const r = canvas.getBoundingClientRect();
     return { x: clamp(((e.clientX - r.left) / r.width) * TUNING.W, -40, TUNING.W + 40), y: clamp(((e.clientY - r.top) / r.height) * TUNING.H, -40, TUNING.H + 40) };
@@ -1132,42 +1223,60 @@
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault(); sound.ensure();
-    if ($("autoDemoToggle").checked) { $("autoDemoToggle").checked = false; S.pointer.isVirtual = false; endStroke(); }
-    const p = eventToLogical(e);
-    S.pointer.inside = true; S.pointer.isVirtual = false;
+    if ($("autoDemoToggle").checked) { $("autoDemoToggle").checked = false; S.pointer.isVirtual = false; }
+    const p = eventToLogical(e), sp = S.pointer;
+    sp.inside = true; sp.isVirtual = false;
+    sp.x = p.x; sp.y = p.y; sp.tx = p.x; sp.ty = p.y;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
-    beginStroke(p.x, p.y); updateCoachLive(true);
+    if (S.opMode === "toggle") {
+      sp.mouseScrub = !sp.mouseScrub;
+    } else {
+      sp.mouseScrub = true;
+    }
+    syncScrubDown();
+    updateOpModeUI(); updateCoachLive(true);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (S.pointer.isVirtual) return;
     const pt = eventToLogical(e), p = S.pointer;
     p.inside = true;
     const dx = pt.x - p.x, dy = pt.y - p.y, d = Math.hypot(dx, dy);
-    if (d > 3) {
+    if (d > 3 && S.tool === "squeegee") {
       const ang = Math.atan2(dy, dx);
-      if (p.tool === "squeegee" || S.tool === "squeegee") {
-        // 角度平滑但位置绝不滞后
-        let diff = ang - p.bladeAngle;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        p.bladeAngle += diff * 0.45;
-      }
+      let diff = ang - p.bladeAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      p.bladeAngle += diff * 0.45;
     }
     p.px = p.x; p.py = p.y;
     p.x = pt.x; p.y = pt.y; p.tx = pt.x; p.ty = pt.y;
   });
   function pointerUp(e) {
-    endStroke();
+    const sp = S.pointer;
+    if (S.opMode === "hold") sp.mouseScrub = false;
+    syncScrubDown(); updateOpModeUI();
     try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch {}
   }
   canvas.addEventListener("pointerup", pointerUp);
-  canvas.addEventListener("pointercancel", pointerUp);
+  canvas.addEventListener("pointercancel", (e) => { S.pointer.mouseScrub = false; syncScrubDown(); pointerUp(e); });
   canvas.addEventListener("pointerleave", () => { if (!S.pointer.down) S.pointer.inside = false; });
 
   document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => btn.addEventListener("click", () => { sound.ensure(); selectTool(btn.dataset.tool, true); }));
   $("upgradeBrushBtn").addEventListener("click", buyBrushUpgrade);
   $("newRugBtn").addEventListener("click", () => { S.rugSerial++; startRug(null); });
   $("nextRugBtn").addEventListener("click", nextRug);
+  $("opModeBtn").addEventListener("click", () => {
+    S.opMode = S.opMode === "toggle" ? "hold" : "toggle";
+    S.pointer.mouseScrub = false; S.pointer.spaceScrub = false; syncScrubDown();
+    updateOpModeUI();
+  });
+  $("guideLevelBtn").addEventListener("click", () => {
+    S.guideLevel = S.guideLevel === "tutorial" ? "minimal" : "tutorial";
+    $("guideLevelBtn").textContent = S.guideLevel === "tutorial" ? "引导：教学" : "引导：极简";
+    S.guide.mode = S.guideLevel === "minimal" ? "free" : "softStart";
+    S.guide.cycles = 0; S.guideTimer = 0;
+    updateGuidance(); updateGuideUI(); updateCoachLive(true);
+  });
   $("muteBtn").addEventListener("click", () => {
     sound.muted = !sound.muted;
     if (sound.muted && sound.ctx) sound.setLoops(0, 0, 0, false);
@@ -1175,24 +1284,44 @@
     if (!sound.muted) sound.ensure();
   });
   $("autoDemoToggle").addEventListener("change", (e) => {
-    endStroke(); S.pointer.isVirtual = e.target.checked;
+    S.pointer.mouseScrub = false; S.pointer.spaceScrub = false; endStroke(); updateOpModeUI(); S.pointer.isVirtual = e.target.checked;
     if (e.target.checked) { sound.ensure(); S.auto.x = S.pointer.x; S.auto.y = S.pointer.y; S.auto.mode = "scrub"; S.auto.waitNext = 0; }
   });
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-    if (e.repeat) return; // 防止长按空格连跳下一张
+    if (e.code === "Space" || e.key === " ") {
+      if (S.completed && S.bannerShown) { if (!e.repeat) { e.preventDefault(); nextRug(); } return; }
+      e.preventDefault();
+      if (!S.pointer.isVirtual) { S.pointer.spaceScrub = true; syncScrubDown(); updateOpModeUI(); }
+      return;
+    }
+    if (e.repeat) return;
+    if (e.key === "e" || e.key === "E") { S.pointer.mouseScrub = false; syncScrubDown(); updateOpModeUI(); return; }
     if (e.key === "1") selectTool("brush", true);
     else if (e.key === "2") selectTool("foam", true);
     else if (e.key === "3") selectTool("squeegee", true);
     else if (e.key === "r" || e.key === "R") { S.rugSerial++; startRug(null); }
-    else if ((e.key === " " || e.key === "Enter") && S.completed && S.bannerShown) { e.preventDefault(); nextRug(); }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space" || e.key === " ") { S.pointer.spaceScrub = false; if (!S.pointer.isVirtual) syncScrubDown(); updateOpModeUI(); }
   });
 
   window.__RUG__ = {
     tuning: TUNING,
+    advanceSimulation(seconds, doRender = true) {
+      const exact = Math.max(0, seconds * 60 + (S._simCarry || 0));
+      const steps = Math.min(12000, Math.floor(exact));
+      S._simCarry = exact - steps;
+      if (steps < 1) { updateUI(true); return S.clean; }
+      sound.quietSim = true;
+      try { for (let i = 0; i < steps; i++) simulateStep(1 / 60, true); }
+      finally { sound.quietSim = false; }
+      if (doRender) render(); updateUI(true); updateCoachLive(true); updateOpModeUI();
+      return S.clean;
+    },
     snapshot() {
       return {
-        tool: S.tool, recommendedTool: S.guide.tool, guideMode: S.guide.mode, guideTarget: { x: S.guide.x, y: S.guide.y }, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel,
+        tool: S.tool, recommendedTool: S.guide.tool, guideMode: S.guide.mode, guideProgress: S.guide.progress, guideTarget: { x: S.guide.x, y: S.guide.y, r: S.guide.r }, opMode: S.opMode, guideLevel: S.guideLevel, scrubActive: S.pointer.down, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel,
         elapsed: S.elapsed, started: S.started, completed: S.completed, bannerShown: S.bannerShown,
         milestones: { ...S.times }, switches: S.metrics.switches, dryOilSec: S.metrics.dryOilSec, crustContactSec: S.crustContactSec, crustRemaining: S.crustSum,
         maxCombo: S.metrics.maxCombo, oilRemaining: S.oilSum, mudRemaining: S.mudSum,
@@ -1262,6 +1391,7 @@
   updateGuidance();
   preloadPatternImages();
   startRug(PATTERN_CATALOG[0]);
+  updateOpModeUI();
   updateGuidance();
   updateGuideUI();
   requestAnimationFrame(frame);

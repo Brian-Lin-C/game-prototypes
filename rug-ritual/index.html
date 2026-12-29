@@ -22,6 +22,7 @@
           <span class="coin-dot"></span>
           <strong id="coinCount">0</strong><span class="unit">g</span>
         </div>
+        <button id="opModeBtn" class="ghost-btn mode-btn" type="button" title="切换手腕省力操作方式">操作：省力点按</button>
         <button id="muteBtn" class="ghost-btn" type="button" aria-label="切换音效">🔊 音效开</button>
         <button id="newRugBtn" class="ghost-btn" type="button" title="快捷键 R">换一张毯 R</button>
       </div>
@@ -29,6 +30,7 @@
 
     <main class="workspace">
       <section class="stage-column" aria-label="地毯工作台">
+        <div id="scrubStatusPill" class="scrub-status-pill idle">省力模式：点一下地毯开始刷，再点一下停止（也可按住空格刷）</div>
         <div class="status-strip">
           <div class="clean-block">
             <div class="clean-number"><span id="cleanPct">0.0</span><small>%</small></div>
@@ -105,7 +107,8 @@
         <section class="panel-card cheat-card">
           <div class="panel-head">
             <h3>颜色与工具小抄</h3>
-            <label class="toggle-line"><input id="calloutToggle" type="checkbox" checked /> 地面标签</label>
+            <button id="guideLevelBtn" class="mini-btn" type="button" title="切换引导强度">引导：教学</button>
+            <label class="toggle-line"><input id="calloutToggle" type="checkbox" checked /> 标签</label>
           </div>
           <div class="cheat-row"><span class="swatch sw-mud"></span><span><b>棕色软泥</b> → 硬毛刷直接刷</span></div>
           <div class="cheat-row"><span class="swatch sw-oil"></span><span><b>琥珀油 / 深褐硬痂</b> → 先泡沫枪，再硬毛刷</span></div>
