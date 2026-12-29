@@ -128,7 +128,11 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     let confettiTimer = 0;
     let camYaw = 0;
     let camPitch = 0.32;
+    let camYawSm = 0;
+    let camPitchSm = 0.32;
     let camSnap = true;
+    let inStepFrames = false;
+    let lastPointerLockReqAt = -10000;
     let curCamDist: number = CFG.CAM_DIST;
     let camShake = 0;
     let camOccluded = false;
@@ -184,6 +188,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
 
     const tryLockPointer = () => {
       try {
+        lastPointerLockReqAt = performance.now();
         const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
         if (r && typeof r.catch === "function") r.catch(() => { /* 浏览器限制时静默 */ });
       } catch { /* ignore */ }
@@ -200,6 +205,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       camShake = 0;
       camYaw = level.startCamYaw;
       camPitch = 0.32;
+      camYawSm = camYaw;
+      camPitchSm = camPitch;
       player.flightAssist = level.flightAssist;
       if (level.skyBackground !== undefined) {
         (scene.background as THREE.Color).setHex(level.skyBackground);
@@ -356,7 +363,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     window.addEventListener("keydown", onKeyDown);
 
     const onPointerLockChange = () => {
-      if (!document.pointerLockElement && phase === "playing" && !inFixedStep) {
+      // 锁请求后 450ms 内的浏览器锁竞争闪断不弹暂停；玩家正常按 Esc 退出锁（早已超过窗口期）依然正常暂停
+      if (!document.pointerLockElement && phase === "playing" && !inFixedStep && performance.now() - lastPointerLockReqAt > 450) {
         pauseGame();
       }
     };
@@ -376,76 +384,118 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
 
     const input = new Input(canvas);
 
-    // ---------------- 镜头（Rapier 球体投射防穿墙 + 沿射线 1D 平滑不抄近路穿角） ----------------
-    const camTarget = new THREE.Vector3().copy(player.pos).add(new THREE.Vector3(0, 1.2, 0));
+    // ---------------- 镜头（纯球坐标环绕 + 最短角差平滑 + 渲染帧率驱动 + 细杆过滤 + 无累积震动） ----------------
+    const camTarget = new THREE.Vector3().copy(player.pos).add(new THREE.Vector3(0, 1.5, 0));
     const desiredCam = new THREE.Vector3();
     const aimDir = new THREE.Vector3(0, -0.3, -1);
     const camDirTmp = new THREE.Vector3();
-    const camBall = new RAPIER.Ball(0.42);
+    const camBall = new RAPIER.Ball(0.28);
     const goalT = new THREE.Vector3();
     const identityQ = { x: 0, y: 0, z: 0, w: 1 };
 
-    function updateCamera(dt: number): void {
+    // 镜头防穿墙过滤：排除玩家自身、果冻、汤碗，以及细灯柱/旗杆/导轨细杆（这些细杆不该把镜头猛拉走）
+    function camFilterPredicate(col: RAPIER.Collider): boolean {
+      const meta = level.getMeta(col.handle);
+      if (meta?.kind === "jelly" || meta?.tag === "bowl") return false;
+      const shape = col.shape as unknown as { halfExtents?: { x: number; z: number } };
+      if (shape && shape.halfExtents && Math.min(shape.halfExtents.x, shape.halfExtents.z) < 0.32) return false;
+      return true;
+    }
+
+    function syncAimFromAngles(): void {
+      const cp = Math.cos(camPitchSm);
+      aimDir.set(-Math.sin(camYawSm) * cp, -Math.sin(camPitchSm), -Math.cos(camYawSm) * cp).normalize();
+    }
+
+    function updateCamera(dtReal: number): void {
+      const rdt = clamp(dtReal, 0.001, 0.06);
       const look = input.consumeLook();
       if (phase === "playing") {
         camYaw += look.yaw;
-        camPitch = clamp(camPitch - look.pitch, -0.26, 1.32);
+        camPitch = clamp(camPitch - look.pitch, -0.12, 1.25);
       }
 
-      const targetPos = player.pos;
-      goalT.set(targetPos.x, targetPos.y + (phase === "title" ? 0.55 : 1.25), targetPos.z);
-      if (camSnap) camTarget.copy(goalT);
-      else camTarget.lerp(goalT, 1 - Math.exp(-16 * dt));
-
-      const pitchForCam = phase === "title" ? 0.14 : camPitch;
+      const pitchForCam = phase === "title" ? 0.14 : camPitchSm;
       const D = phase === "title" ? 7.4 : CFG.CAM_DIST;
-      const yawForCam = phase === "title" ? 0.42 + Math.sin(performance.now() * 0.00028) * 0.38 : camYaw;
-      const cp = Math.cos(pitchForCam), sp = Math.sin(pitchForCam);
+
+      const targetPos = player.pos;
+      goalT.set(targetPos.x, targetPos.y + (phase === "title" ? 0.55 : 1.5), targetPos.z);
+
+      // 角度平滑：对 yaw 用最短角差（支持无限圈 360° 连续旋转，永不因 ±π 回绕跳变）
+      if (camSnap) {
+        camYawSm = camYaw;
+        camPitchSm = phase === "title" ? 0.14 : camPitch;
+        camTarget.copy(goalT);
+      } else {
+        const dyaw = Math.atan2(Math.sin(camYaw - camYawSm), Math.cos(camYaw - camYawSm));
+        camYawSm += dyaw * (1 - Math.exp(-34 * rdt));
+        const tp = phase === "title" ? camPitchSm : camPitch;
+        camPitchSm += (tp - camPitchSm) * (1 - Math.exp(-32 * rdt));
+        // 注视点平滑跟随（水平快、垂直略柔和，跳跃/下落不甩头也不钻进地面）
+        camTarget.x += (goalT.x - camTarget.x) * (1 - Math.exp(-26 * rdt));
+        camTarget.z += (goalT.z - camTarget.z) * (1 - Math.exp(-26 * rdt));
+        camTarget.y += (goalT.y - camTarget.y) * (1 - Math.exp(-30 * rdt));
+      }
+
+      const yawUse = phase === "title" ? 0.42 + Math.sin(performance.now() * 0.00028) * 0.38 : camYawSm;
+      const pitchUse = phase === "title" ? 0.14 : camPitchSm;
+      const cp = Math.cos(pitchUse), sp = Math.sin(pitchUse);
+      // 纯球坐标：相机在 camTarget + D*(sin(yaw)cos(p), sin(p), cos(yaw)cos(p))，朝向严格为 (-sin(yaw)cos(p), -sin(p), -cos(yaw)cos(p))
       desiredCam.set(
-        camTarget.x + Math.sin(yawForCam) * cp * D,
-        camTarget.y + sp * D + (phase === "title" ? 0.4 : 0.45),
-        camTarget.z + Math.cos(yawForCam) * cp * D,
+        camTarget.x + Math.sin(yawUse) * cp * D,
+        camTarget.y + sp * D,
+        camTarget.z + Math.cos(yawUse) * cp * D,
       );
 
-      camDirTmp.subVectors(desiredCam, camTarget);
-      const len = camDirTmp.length() || 1;
-      camDirTmp.multiplyScalar(1 / len);
+      camDirTmp.set(Math.sin(yawUse) * cp, sp, Math.cos(yawUse) * cp).normalize(); // 从注视点指向相机的单位向量
+      const rayLen = phase === "title" ? D : D + 0.5;
 
-      // 球体投射（球形半径 0.42m，防镜头边角进墙）
-      let allowedDist = len;
+      // 球体投射防穿墙（stopAtPenetration=false：起点轻微接触不会瞬间返回 toi=0 把相机拉到脸上）
+      let allowedDist = D;
       const hit = world.castShape(
         { x: camTarget.x, y: camTarget.y, z: camTarget.z },
         identityQ,
         { x: camDirTmp.x, y: camDirTmp.y, z: camDirTmp.z },
-        camBall, 0, len, true,
-        undefined, undefined, undefined, player.body,
+        camBall, 0, rayLen, false,
+        undefined, undefined, player.collider, player.body,
+        camFilterPredicate,
       );
-      if (hit && hit.time_of_impact < len) {
-        allowedDist = Math.max(1.05, hit.time_of_impact - 0.08);
-      }
-
-      if (camSnap) curCamDist = allowedDist;
-      else if (allowedDist < curCamDist) {
-        // 遇遮挡立刻拉近（绝不穿墙），小幅快速平滑
-        curCamDist = Math.max(allowedDist, lerp(curCamDist, allowedDist, 1 - Math.exp(-28 * dt)));
-        if (allowedDist < curCamDist - 1.2) curCamDist = allowedDist;
+      const minCamDist = 1.85;
+      if (hit && hit.time_of_impact >= 0) {
+        allowedDist = Math.max(minCamDist, Math.min(D, hit.time_of_impact - 0.2));
       } else {
-        // 脱离遮挡缓慢拉回
-        curCamDist = lerp(curCamDist, allowedDist, 1 - Math.exp(-5.5 * dt));
+        allowedDist = D;
       }
 
-      desiredCam.copy(camTarget).addScaledVector(camDirTmp, curCamDist);
-      // 复检：从注视中心到镜头之间是否还有墙挡住视线（供防穿墙验证）
-      const verifyRay = new RAPIER.Ray({ x: camTarget.x, y: camTarget.y, z: camTarget.z }, { x: camDirTmp.x, y: camDirTmp.y, z: camDirTmp.z });
-      const checkHit = world.castRay(verifyRay, Math.max(0.1, curCamDist - 0.35), true, undefined, undefined, undefined, player.body);
-      camOccluded = !!checkHit;
-      camera.position.copy(desiredCam);
+      if (camSnap) {
+        curCamDist = allowedDist;
+        camSnap = false; // 一次性瞬移标志用完即清（修复原代码永远为 true 导致全程无平滑硬跳的问题）
+      } else {
+        // 速度限制 + 指数缓动：即便射线与长墙平行导致碰撞距离阶跃，相机距离也只按每秒限速平滑滑过去，绝不瞬跳
+        const diff = allowedDist - curCamDist;
+        const rate = diff < 0 ? 18 : 6.5;
+        const maxStep = (diff < 0 ? 28 : 10) * rdt; // 拉近最快 28m/s（60Hz 下单帧距离变化 ≤0.47m），拉远最快 10m/s
+        const stepDelta = clamp(diff * (1 - Math.exp(-rate * rdt)), -maxStep, maxStep);
+        curCamDist = clamp(curCamDist + stepDelta, minCamDist, D);
+      }
+
+      const camX = camTarget.x + camDirTmp.x * curCamDist;
+      const camY = camTarget.y + camDirTmp.y * curCamDist;
+      const camZ = camTarget.z + camDirTmp.z * curCamDist;
+
+      camera.position.set(camX, camY, camZ);
       camera.lookAt(camTarget);
       camera.getWorldDirection(aimDir);
+      syncAimFromAngles(); // 纯球坐标下解析方向与 lookAt 严格一致，保证多物理子步与渲染帧一致
 
-      // 距离玩家太近时隐藏模型防近裁剪穿脸
-      player.root.visible = camera.position.distanceTo(player.pos) > 1.55;
-      camShake = Math.max(0, camShake - dt * 1.8);
+      const verifyRay = new RAPIER.Ray({ x: camTarget.x, y: camTarget.y, z: camTarget.z }, { x: camDirTmp.x, y: camDirTmp.y, z: camDirTmp.z });
+      const checkHit = world.castRay(verifyRay, Math.max(0.1, curCamDist - 0.15), false, undefined, undefined, player.collider, player.body, camFilterPredicate);
+      camOccluded = !!checkHit;
+
+      // 距离极近保护（最小距离 1.85m 下正常永远不会触发隐藏）
+      player.root.visible = camera.position.distanceTo(player.pos) > 0.95;
+      camShake = Math.max(0, camShake - rdt * 1.8);
+      void pitchForCam;
     }
 
     function zoneInfo(z: number): { name: string } {
@@ -471,7 +521,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
 
         if (phase === "playing") {
           runTime += dt;
-          updateCamera(dt); // 更新瞄准方向 aimDir 与相机朝向
+          if (inStepFrames) updateCamera(dt); // 手动确定性步进测试时同步驱动镜头与瞄准向量
+          else syncAimFromAngles();
 
           player.update(dt, input, camYaw, aimDir, true);
           world.timestep = dt;
@@ -513,7 +564,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
           player.shake = Math.max(0, player.shake - dt * 2.4);
           input.endFrame();
         } else if (phase === "title" || phase === "victory" || phase === "gameover") {
-          updateCamera(dt);
+          if (inStepFrames) updateCamera(dt);
+          else if (phase !== "title") syncAimFromAngles();
           player.update(dt, input, camYaw, aimDir, false);
           world.timestep = dt;
           world.step();
@@ -538,8 +590,9 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       update: (dt) => { fixedUpdate(dt); },
       render: () => {
         const now = performance.now();
-        const rdt = Math.max(0.001, (now - lastRenderNow) / 1000);
+        const rdt = clamp((now - lastRenderNow) / 1000, 0.001, 0.05);
         lastRenderNow = now;
+        if (!(window as unknown as { __freezePhysics?: boolean }).__freezePhysics) updateCamera(rdt);
         fpsAvg = fpsAvg * 0.92 + (1 / rdt) * 0.08;
 
         // 动态 FOV 强化速度感
@@ -556,11 +609,11 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
         sun.target.position.set(player.pos.x, player.pos.y, player.pos.z - 4);
         sun.target.updateMatrixWorld();
 
-        // 轻震动放在 lookAt 后微调（幅度极小不穿墙）
-        const totalShake = Math.min(0.22, player.shake + camShake);
+        // 轻震动：局部相机坐标系正弦微偏移（camera.position 每帧由 updateCamera 干净重算，绝不跨帧累积）
+        const totalShake = Math.min(0.16, player.shake + camShake);
         if (totalShake > 0.002) {
-          camera.position.x += (Math.random() - 0.5) * totalShake;
-          camera.position.y += (Math.random() - 0.5) * totalShake;
+          camera.translateX(Math.sin(now * 0.083) * totalShake * 0.55);
+          camera.translateY(Math.cos(now * 0.097) * totalShake * 0.55);
         }
 
         const zi = zoneInfo(player.pos.z);
@@ -611,6 +664,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
         pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
         vel: { x: player.vel.x, y: player.vel.y, z: player.vel.z },
         camPos: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        modelVisible: player.root.visible,
         camOccluded,
         soup: player.soup, temp: player.temp, radius: player.radius,
         grounded: player.grounded, groundY: player.groundY, slamming: player.slamming, spraying: player.spraying,
@@ -643,7 +697,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
           } catch { return "unknown"; }
         })(),
         muted: sfx.muted,
-        camYaw, camPitch,
+        camYaw, camPitch, camYawSm, camPitchSm, camDist: curCamDist,
       }),
       start: (m?: GameMode, ch?: number) => startRun(m ?? mode, ch),
       switchChapter: (id: number) => { switchChapter(id); },
@@ -651,9 +705,14 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       resume: () => resumeGame(),
       /** 确定性同步推进 n 个 60Hz 物理帧（不依赖渲染帧率，供自动化物理/通关测试） */
       stepFrames: (n: number) => {
-        for (let i = 0; i < n; i++) {
-          fixedUpdate(CFG.TIMESTEP);
-          if (phase !== "playing") break;
+        inStepFrames = true;
+        try {
+          for (let i = 0; i < n; i++) {
+            fixedUpdate(CFG.TIMESTEP);
+            if (phase !== "playing") break;
+          }
+        } finally {
+          inStepFrames = false;
         }
       },
       /** 测试用按键注入（直接驱动真实 Input 监听） */
@@ -691,7 +750,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       },
       setSoup: (n: number) => player.setSoup(n),
       setTemp: (n: number) => { player.temp = n; },
-      setCam: (yaw: number, pitch: number) => { camYaw = yaw; camPitch = pitch; },
+      setCam: (yaw: number, pitch: number) => { camYaw = yaw; camPitch = pitch; camYawSm = yaw; camPitchSm = pitch; },
       setTime: (sec: number) => { runTime = sec; },
       setMode: (m: GameMode) => { mode = m; },
       resetRun: () => startRun(mode),

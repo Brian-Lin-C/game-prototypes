@@ -73,8 +73,11 @@ export class Input {
 
     on<MouseEvent>(window, "mousemove", (e) => {
       if (document.pointerLockElement || (e.buttons & 1) !== 0 || (e.buttons & 2) !== 0 || (e.buttons & 4) !== 0) {
-        this.yawDelta -= e.movementX * CFG.CAM_SENS;
-        this.pitchDelta -= e.movementY * CFG.CAM_SENS;
+        // 单事件限幅：过滤 Chrome 指针锁定切换瞬间偶发的上千像素假尖峰（转身突然猛跳的常见来源），不影响正常快速甩鼠标
+        const mx = clamp(e.movementX, -150, 150);
+        const my = clamp(e.movementY, -150, 150);
+        this.yawDelta -= mx * CFG.CAM_SENS;
+        this.pitchDelta -= my * CFG.CAM_SENS;
       }
     });
 

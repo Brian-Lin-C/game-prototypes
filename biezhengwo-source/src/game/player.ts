@@ -1008,7 +1008,7 @@ export class BunPlayer {
         const fz = il > 0.1 ? inDirZ / il : fwdZ;
         this.faceYawAngle = Math.atan2(fx, fz);
         // 镜头默认俯角 0.32 对应平飞微升；抬头爬升、低头俯冲；同时按住 Space 强拉升
-        const pitchOffset = aimDir.y + 0.372; // 实测默认 camPitch=0.32 时 aimDir.y≈-0.372 → pitchOffset=0 平飞微升 +2.4m/s
+        const pitchOffset = aimDir.y + 0.3146; // 纯球坐标下 camPitch=0.32 时 aimDir.y = -sin(0.32) = -0.3146 → pitchOffset=0 平飞微升 +2.4m/s
         const targetVy = clamp(pitchOffset * 42 + (spaceHeld ? 9.5 : 2.4), -18, 18.5);
         this.vel.y += clamp(targetVy - this.vel.y, -48 * dt, 48 * dt);
         // 水平节流巡航：沿目标水平方向收敛到 22.5m/s，允许侧风产生可感的侧漂
