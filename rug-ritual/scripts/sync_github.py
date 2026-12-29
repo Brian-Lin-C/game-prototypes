@@ -43,7 +43,13 @@ def main():
             return json.loads(raw.decode("utf-8")) if raw else {}
 
     blob_shas = {}
-    for rel in FILES:
+    rel_files = list(FILES)
+    assets_dir = ROOT / "assets"
+    if assets_dir.exists():
+        for f in sorted(assets_dir.rglob("*")):
+            if f.is_file():
+                rel_files.append(f.relative_to(ROOT).as_posix())
+    for rel in rel_files:
         content = (ROOT / rel).read_bytes()
         res = api("POST", f"{API}/git/blobs", {"content": base64.b64encode(content).decode("ascii"), "encoding": "base64"})
         blob_shas[f"{REMOTE_DIR}/{rel}"] = res["sha"]
