@@ -26,6 +26,9 @@ const MIME = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
@@ -49,7 +52,13 @@ createServer(async (req, res) => {
     }
     try {
       const st = await stat(filePath);
-      if (st.isDirectory()) filePath = join(filePath, "index.html");
+      if (st.isDirectory()) {
+        if (!url.pathname.endsWith("/")) {
+          res.writeHead(301, { Location: url.pathname + "/" + (url.search || "") }).end();
+          return;
+        }
+        filePath = join(filePath, "index.html");
+      }
     } catch {
       // fallthrough to 404
     }

@@ -3,17 +3,63 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>独立游戏试玩版合集</title>
+  <title>独立游戏试玩版合集 · Brian-Lin-C</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='36' r='24' fill='%23fff3dc'/><circle cx='24' cy='34' r='4' fill='%233b2a2a'/><circle cx='40' cy='34' r='4' fill='%233b2a2a'/><path d='M22 22 Q32 4 42 22' fill='none' stroke='%23f0c988' stroke-width='4' stroke-linecap='round'/><circle cx='32' cy='14' r='4' fill='%2357c46b'/></svg>" />
   <style>
+    * { box-sizing: border-box; }
     body { min-height: 100vh; margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-           background: linear-gradient(160deg, #e3f6ff, #ffeef4); color: #4b2c3b;
-           display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    h1 { font-size: 30px; letter-spacing: 2px; margin-bottom: 10px; }
-    p { color: #976a7e; font-size: 15px; }
-  </style>
+           background: radial-gradient(circle at 20% 15%, #fff6e6 0%, transparent 45%), radial-gradient(circle at 85% 80%, #ffe2e8 0%, transparent 50%), linear-gradient(160deg, #f3fbff, #fff2e4);
+           color: #4b2c3b; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; }
+    .head { text-align: center; margin-bottom: 26px; }
+    h1 { font-size: 32px; margin: 0 0 8px; letter-spacing: 2px; color: #b83224; }
+    .sub { color: #8d6a72; font-size: 14px; margin: 0; }
+    .grid { width: min(560px, 100%); }
+    .card { background: rgba(255, 253, 248, 0.95); border: 1.5px solid #f0d6bd; border-radius: 24px; padding: 26px 28px;
+            box-shadow: 0 16px 40px rgba(186, 112, 72, 0.14); transition: transform .18s ease, box-shadow .18s ease; }
+    .card:hover { transform: translateY(-3px); box-shadow: 0 22px 46px rgba(186, 112, 72, 0.2); }
+    .badge { display: inline-block; font-size: 12px; font-weight: 700; color: #c13a2a; background: #ffe9df; border-radius: 999px; padding: 4px 11px; margin-bottom: 10px; }
+    .title-row { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+    .title-row h2 { margin: 0; font-size: 26px; color: #4a2620; }
+    .desc { color: #7d5f62; font-size: 14px; line-height: 1.7; margin: 0 0 14px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .tag { font-size: 12px; background: #f6efe6; color: #6d5248; border-radius: 8px; padding: 5px 10px; font-weight: 600; }
+    .btns { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    a.play { text-decoration: none; background: linear-gradient(180deg, #ff5c44, #df3222); color: #fff; font-weight: 700; font-size: 16px;
+             padding: 12px 26px; border-radius: 999px; box-shadow: 0 6px 16px rgba(223, 50, 34, 0.28); }
+    a.src { text-decoration: none; color: #8b5e4c; font-size: 13px; font-weight: 600; padding: 10px 14px; border-radius: 999px; background: #f7efe6; }
+    .foot { margin-top: 26px; font-size: 12px; color: #a4878d; text-align: center; }
+</style>
 </head>
 <body>
-  <h1>独立游戏试玩版合集</h1>
-  <p>当前暂无收录的试玩原型。</p>
+  <div class="head">
+    <h1>独立游戏试玩版合集</h1>
+    <p class="sub">单人原创机制原型 · 点击卡片直接在线游玩</p>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <span class="badge">v0.3 三关完整版 · 3D 物理跑酷</span>
+      <div class="title-row">
+        <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">
+          <ellipse cx="32" cy="57" rx="20" ry="4" fill="rgba(90,50,20,0.12)"/>
+          <path d="M32 6 C46 6 54 22 54 37 C54 49 44 55 32 55 C20 55 10 49 10 37 C10 22 18 6 32 6Z" fill="#fff4df" stroke="#e7cfa6" stroke-width="2"/>
+          <circle cx="24" cy="35" r="4" fill="#3b2a2a"/><circle cx="40" cy="35" r="4" fill="#3b2a2a"/>
+          <ellipse cx="19" cy="41" rx="4" ry="2.4" fill="#ff9ea8"/><ellipse cx="45" cy="41" rx="4" ry="2.4" fill="#ff9ea8"/>
+          <circle cx="32" cy="7" r="4" fill="#5ccf72"/>
+        </svg>
+        <h2>别蒸我！灌汤包跑酷</h2>
+      </div>
+      <p class="desc">你是一颗会吸汤涨肚、也能喷汤起飞的灌汤小笼包。肚子的汤既是弹力燃料，也是体重——喝饱汤才弹得高，皮太胖又钻不过窄门！</p>
+      <div class="tags">
+        <span class="tag">① 后厨大逃亡 · 冰火蒸汤</span>
+        <span class="tag">② 喷汁云海 · 背包尾喷滑翔</span>
+        <span class="tag">③ 云上果冻塔 · 超级下坐爬塔</span>
+      </div>
+      <div class="btns">
+        <a class="play" href="./biezhengwo/">▶ 立即开跑</a>
+        <a class="src" href="https://github.com/Brian-Lin-C/game-prototypes/tree/main/biezhengwo-source" target="_blank" rel="noopener">查看完整源码 ↗</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot">WASD 移动 · Space 跳 / 披风滑翔 · 左键 呲汤 / 尾喷飞行 · 右键 果冻下坐 · R 回检查点</p>
 </body>
 </html>

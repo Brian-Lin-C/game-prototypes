@@ -1,0 +1,733 @@
+/**
+ * boot.ts — 《别蒸我！》v2 主装配：Three.js 场景与灯光、Rapier 物理世界、镜头球体投射防穿墙、流程与测试探针。
+ * 契约保留：startGame(canvas, overlay?)、stopGame()、#game-canvas、__GAME_READY__、__gameProbe()、Space 从标题开始。
+ */
+
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { GameLoop } from "./engine";
+import { Input } from "./input";
+import { SoundFX } from "./audio";
+import { Level } from "./level";
+import { Effects } from "./effects";
+import { BunPlayer } from "./player";
+import { CFG } from "./config";
+import { Hud, type GameMode, type GamePhase, type HudSnapshot } from "./hud";
+import { clamp, lerp } from "./utils";
+import { storage } from "./storage";
+
+declare global {
+  interface Window {
+    __gameProbe?: () => { x: number; y: number; z: number };
+    __GAME_READY__?: boolean;
+    __gameDebug?: Record<string, unknown>;
+  }
+}
+
+const BEST_KEY = "bunrun.bestTime";
+const bestKeyFor = (ch: number) => (ch === 1 ? BEST_KEY : `bunrun.bestTime.ch${ch}`);
+const loadBestFor = (ch: number) => storage.get<number | null>(bestKeyFor(ch), null);
+let activeStop: (() => void) | null = null;
+let rapierInitPromise: Promise<void> | null = null; // WASM 兼容包只允许初始化一次，重复 init 会破坏现有世界内存
+let sessionGeneration = 0;
+
+export function stopGame(): void {
+  const fn = activeStop;
+  activeStop = null;
+  if (fn) fn();
+}
+
+export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | null): void {
+  stopGame();
+  const gen = ++sessionGeneration;
+  window.__GAME_READY__ = false;
+
+  const uiRoot = overlay ?? document.getElementById("ui-overlay");
+  const cleanups: Array<() => void> = [];
+  let disposed = false;
+
+  activeStop = () => {
+    if (disposed) return;
+    disposed = true;
+    for (let i = cleanups.length - 1; i >= 0; i--) {
+      try { cleanups[i](); } catch { /* 释放容错 */ }
+    }
+    cleanups.length = 0;
+    // 只有当前最新会话才清理全局探针，避免旧会话 dispose 误删新会话探针
+    if (gen === sessionGeneration) {
+      delete window.__gameProbe;
+      delete window.__gameDebug;
+      window.__GAME_READY__ = false;
+    }
+  };
+
+  void (async () => {
+    if (!rapierInitPromise) rapierInitPromise = RAPIER.init();
+    await rapierInitPromise;
+    if (disposed || gen !== sessionGeneration) return;
+
+    // ---------------- 渲染器、光影与环境 ----------------
+    const renderer = new THREE.WebGLRenderer({
+      canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.48;
+    roomEnv.dispose();
+    pmrem.dispose();
+    cleanups.push(() => { envRT.dispose(); });
+    scene.background = new THREE.Color(0xf6dfc0);
+    scene.fog = new THREE.Fog(0xf6dfc0, 68, 185);
+
+    const camera = new THREE.PerspectiveCamera(CFG.CAM_FOV_BASE, window.innerWidth / window.innerHeight, 0.08, 260);
+    camera.position.set(0, 6, 14);
+
+    const hemi = new THREE.HemisphereLight(0xfff6e8, 0xbd8350, 0.85);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff0d6, 2.85);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -24; sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 100;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.04;
+    scene.add(sun, sun.target);
+    const rim = new THREE.DirectionalLight(0xffe2c0, 0.4);
+    rim.position.set(-18, 20, -30);
+    scene.add(rim);
+    const bounceFill = new THREE.DirectionalLight(0xffd09a, 0.2);
+    bounceFill.position.set(8, -6, 14);
+    scene.add(bounceFill);
+
+    // ---------------- 物理、关卡、角色 ----------------
+    let chapterId = 1;
+    let world = new RAPIER.World({ x: 0, y: CFG.GRAVITY, z: 0 });
+    world.timestep = CFG.TIMESTEP;
+
+    let level = new Level(scene, RAPIER, world, chapterId);
+    level.cameraPos = camera.position;
+    const effects = new Effects(scene, world);
+    const sfx = new SoundFX();
+
+    let phase: GamePhase = "title";
+    let mode: GameMode = "casual";
+    let runTime = 0;
+    let bestTime = loadBestFor(chapterId);
+    let confettiTimer = 0;
+    let camYaw = 0;
+    let camPitch = 0.32;
+    let camSnap = true;
+    let curCamDist: number = CFG.CAM_DIST;
+    let camShake = 0;
+    let camOccluded = false;
+    let fpsAvg = 60;
+    let lastRenderNow = performance.now();
+    let steamTimer = 0;
+    let inFixedStep = false;
+
+    let hudRef: Hud | null = null;
+    const player = new BunPlayer(world, level, effects, sfx, {
+      onToast: (text, color) => hudRef?.toast(text, color),
+      onCandyBreak: () => hudRef?.toast("咔嚓！冰糖碎啦", "#ffb63b"),
+      onBounce: (_combo, vy) => {
+        camShake = Math.max(camShake, Math.min(0.22, vy * 0.009));
+      },
+    });
+    effects.setPlayerBody(player.body);
+    scene.add(player.root);
+
+    function bindLevelCallbacks(lv: Level): void {
+      lv.onCollectCoin = (x, y, z) => {
+        effects.burstParticles(x, y, z, 4, 4.0, [0x7bf0a4, 0xffd25a], 0.45);
+      };
+      lv.onCollectSoup = (x, y, z, amount) => {
+        player.addSoup(amount);
+        sfx.sfx("coin", 3);
+        effects.burstParticles(x, y, z, 12, 5.5, [0xffcf40, 0xffe89a, 0xffffff], 0.45);
+      };
+      lv.onBoostRing = (_x, _y, _z, dx, dy, dz) => {
+        player.applyBoost(dx, dy, dz, 22);
+        effects.burstParticles(player.pos.x, player.pos.y, player.pos.z, 22, 9, [0xffd25a, 0xffffff, 0x7bf0a4], 0.35);
+        camShake = Math.max(camShake, 0.12);
+      };
+    }
+    bindLevelCallbacks(level);
+
+    const hud = new Hud(uiRoot ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "ui-overlay" })), {
+      onStart: (m) => startRun(m),
+      onResume: () => resumeGame(),
+      onPause: () => pauseGame(),
+      onRespawn: () => { respawnAtCheckpoint(); if (phase === "paused") resumeGame(); },
+      onRestart: () => startRun(mode),
+      onMenu: () => goToTitle(),
+      onToggleMute: () => { sfx.toggleMute(); },
+      onModeChange: (m) => { mode = m; },
+      onSelectChapter: (id) => { switchChapter(id); },
+      onNextChapter: () => { if (chapterId < 3) startRun(mode, chapterId + 1); },
+    });
+    hudRef = hud;
+    (window as unknown as { __chBestCache?: Record<number, number | null> }).__chBestCache = { 1: loadBestFor(1), 2: loadBestFor(2), 3: loadBestFor(3) };
+    hud.setBest(bestTime);
+    hud.setPhase("title");
+
+    const tryLockPointer = () => {
+      try {
+        const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+        if (r && typeof r.catch === "function") r.catch(() => { /* 浏览器限制时静默 */ });
+      } catch { /* ignore */ }
+    };
+    const exitLock = () => {
+      try { if (document.pointerLockElement) document.exitPointerLock(); } catch { /* ignore */ }
+    };
+
+    function resetRunWorld(): void {
+      level.resetLevel();
+      effects.clearPuddles();
+      runTime = 0;
+      confettiTimer = 0;
+      camShake = 0;
+      camYaw = level.startCamYaw;
+      camPitch = 0.32;
+      player.flightAssist = level.flightAssist;
+      if (level.skyBackground !== undefined) {
+        (scene.background as THREE.Color).setHex(level.skyBackground);
+        if (scene.fog) scene.fog.color.setHex(level.skyBackground);
+      }
+      player.boostReset();
+      player.checkpoint = { x: level.startPos.x, y: level.startPos.y, z: level.startPos.z, index: 0, name: level.chapterName };
+      player.respawnAt(level.startPos.x, level.startPos.y, level.startPos.z);
+      player.setSoup(level.startSoup ?? CFG.SOUP_START);
+      player.temp = 0;
+      player.stats = { bounces: 0, maxCombo: 0, sprayTime: 0, soupLost: 0, bursts: 0, falls: 0, drinks: 0 };
+      player.combo = 0;
+      camSnap = true;
+      curCamDist = CFG.CAM_DIST;
+    }
+
+    function switchChapter(id: number): void {
+      if (id < 1 || id > 3 || id === chapterId) return;
+      const oldWorld = world;
+      const oldLevel = level;
+      const nw = new RAPIER.World({ x: 0, y: CFG.GRAVITY, z: 0 });
+      nw.timestep = CFG.TIMESTEP;
+      const nl = new Level(scene, RAPIER, nw, id);
+      nl.cameraPos = camera.position;
+      // 玩家迁移到新世界（旧 body 随旧 world.free 一起释放）
+      player.migrateToWorld(nw, nl);
+      effects.rebindWorld(nw);
+      effects.setPlayerBody(player.body);
+      oldLevel.dispose();
+      try { oldWorld.free(); } catch { /* ignore */ }
+      world = nw;
+      level = nl;
+      chapterId = id;
+      bindLevelCallbacks(level);
+      bestTime = loadBestFor(chapterId);
+      resetRunWorld();
+      sfx.setLoops(0, 0, 0);
+      hud.setBest(bestTime);
+    }
+
+    function startRun(m: GameMode = mode, targetChapter?: number): void {
+      if (targetChapter !== undefined && targetChapter !== chapterId) switchChapter(targetChapter);
+      mode = m;
+      resetRunWorld();
+      phase = "playing";
+      hud.setPhase("playing");
+      input.clearAllInput();
+      sfx.startMusic();
+      sfx.sfx("ui");
+      camSnap = true;
+      tryLockPointer();
+    }
+
+    function pauseGame(): void {
+      if (phase !== "playing") return;
+      phase = "paused";
+      hud.setPhase("paused");
+      input.clearAllInput();
+      sfx.setLoops(0, 0, 0);
+      exitLock();
+    }
+
+    function resumeGame(): void {
+      if (phase !== "paused") return;
+      phase = "playing";
+      hud.setPhase("playing");
+      input.clearAllInput();
+      camSnap = true;
+      tryLockPointer();
+    }
+
+    function respawnAtCheckpoint(): void {
+      const cp = player.checkpoint;
+      player.respawnAt(cp.x, cp.y, cp.z);
+      camSnap = true;
+      curCamDist = CFG.CAM_DIST;
+      sfx.setLoops(0, 0, 0);
+    }
+
+    function goToTitle(): void {
+      exitLock();
+      resetRunWorld();
+      phase = "title";
+      hud.setBest(bestTime);
+      hud.setPhase("title");
+      input.clearAllInput();
+      sfx.setLoops(0, 0, 0);
+      sfx.stopMusic();
+      camSnap = true;
+    }
+
+    function completeRun(): void {
+      if (phase !== "playing") return;
+      phase = "victory";
+      exitLock();
+      sfx.setLoops(0, 0, 0);
+      sfx.sfx("bell");
+      window.setTimeout(() => { if (!disposed && phase === "victory") sfx.sfx("win"); }, 180);
+      const gp = level.goalPos;
+      effects.confettiRain(gp.x, gp.y + 3, gp.z);
+      effects.burstParticles(gp.x, gp.y + 1.5, gp.z, 36, 11, [0xffd23f, 0xff6fa5, 0x62c370, 0xffffff], 0.8);
+      let isNewBest = false;
+      if (bestTime === null || runTime < bestTime) {
+        bestTime = runTime;
+        isNewBest = true;
+        storage.set(bestKeyFor(chapterId), runTime);
+        const cache = (window as unknown as { __chBestCache?: Record<number, number | null> }).__chBestCache;
+        if (cache) cache[chapterId] = runTime;
+      }
+      hud.showVictory(runTime, bestTime, isNewBest, player.stats, level.goldTime, level.silverTime, chapterId < 3, level.chapterName);
+    }
+
+    function failChallenge(): void {
+      if (phase !== "playing") return;
+      phase = "gameover";
+      exitLock();
+      sfx.setLoops(0, 0, 0);
+      sfx.sfx("lose");
+      hud.showGameOver(runTime, player.stats);
+    }
+
+    level.onChopSound = (_x, _y, z) => {
+      if (phase === "playing" && Math.abs(player.pos.z - z) < 32) sfx.sfx("chop");
+    };
+
+    // ---------------- 键盘流程 ----------------
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === "KeyM") {
+        const muted = sfx.toggleMute();
+        hud.toast(muted ? "已静音" : "音效开启", "#ffd58a");
+        return;
+      }
+      if (phase === "title" && e.code === "Space") {
+        e.preventDefault();
+        startRun(mode);
+      } else if (phase === "title" && (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3")) {
+        switchChapter(Number(e.code.slice(-1)));
+      } else if (phase === "playing") {
+        if (e.code === "Escape" || e.code === "KeyP") { e.preventDefault(); pauseGame(); }
+        else if (e.code === "KeyR") respawnAtCheckpoint();
+        else if (e.code === "KeyT") startRun(mode);
+      } else if (phase === "paused") {
+        if (e.code === "Escape" || e.code === "KeyP" || e.code === "Space") { e.preventDefault(); resumeGame(); }
+        else if (e.code === "KeyR") { respawnAtCheckpoint(); resumeGame(); }
+        else if (e.code === "KeyT") startRun(mode);
+      } else if (phase === "victory") {
+        if (e.code === "Space") { e.preventDefault(); if (chapterId < 3) startRun(mode, chapterId + 1); else startRun(mode); }
+        else if (e.code === "KeyR") { e.preventDefault(); startRun(mode); }
+      } else if (phase === "gameover") {
+        if (e.code === "Space") { e.preventDefault(); startRun(mode); }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    const onPointerLockChange = () => {
+      if (!document.pointerLockElement && phase === "playing" && !inFixedStep) {
+        pauseGame();
+      }
+    };
+    document.addEventListener("pointerlockchange", onPointerLockChange);
+
+    const onCanvasDown = () => {
+      if (phase === "playing" && !document.pointerLockElement) tryLockPointer();
+    };
+    canvas.addEventListener("mousedown", onCanvasDown);
+
+    const onResize = () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+    };
+    window.addEventListener("resize", onResize);
+
+    const input = new Input(canvas);
+
+    // ---------------- 镜头（Rapier 球体投射防穿墙 + 沿射线 1D 平滑不抄近路穿角） ----------------
+    const camTarget = new THREE.Vector3().copy(player.pos).add(new THREE.Vector3(0, 1.2, 0));
+    const desiredCam = new THREE.Vector3();
+    const aimDir = new THREE.Vector3(0, -0.3, -1);
+    const camDirTmp = new THREE.Vector3();
+    const camBall = new RAPIER.Ball(0.42);
+    const goalT = new THREE.Vector3();
+    const identityQ = { x: 0, y: 0, z: 0, w: 1 };
+
+    function updateCamera(dt: number): void {
+      const look = input.consumeLook();
+      if (phase === "playing") {
+        camYaw += look.yaw;
+        camPitch = clamp(camPitch - look.pitch, -0.26, 1.32);
+      }
+
+      const targetPos = player.pos;
+      goalT.set(targetPos.x, targetPos.y + (phase === "title" ? 0.55 : 1.25), targetPos.z);
+      if (camSnap) camTarget.copy(goalT);
+      else camTarget.lerp(goalT, 1 - Math.exp(-16 * dt));
+
+      const pitchForCam = phase === "title" ? 0.14 : camPitch;
+      const D = phase === "title" ? 7.4 : CFG.CAM_DIST;
+      const yawForCam = phase === "title" ? 0.42 + Math.sin(performance.now() * 0.00028) * 0.38 : camYaw;
+      const cp = Math.cos(pitchForCam), sp = Math.sin(pitchForCam);
+      desiredCam.set(
+        camTarget.x + Math.sin(yawForCam) * cp * D,
+        camTarget.y + sp * D + (phase === "title" ? 0.4 : 0.45),
+        camTarget.z + Math.cos(yawForCam) * cp * D,
+      );
+
+      camDirTmp.subVectors(desiredCam, camTarget);
+      const len = camDirTmp.length() || 1;
+      camDirTmp.multiplyScalar(1 / len);
+
+      // 球体投射（球形半径 0.42m，防镜头边角进墙）
+      let allowedDist = len;
+      const hit = world.castShape(
+        { x: camTarget.x, y: camTarget.y, z: camTarget.z },
+        identityQ,
+        { x: camDirTmp.x, y: camDirTmp.y, z: camDirTmp.z },
+        camBall, 0, len, true,
+        undefined, undefined, undefined, player.body,
+      );
+      if (hit && hit.time_of_impact < len) {
+        allowedDist = Math.max(1.05, hit.time_of_impact - 0.08);
+      }
+
+      if (camSnap) curCamDist = allowedDist;
+      else if (allowedDist < curCamDist) {
+        // 遇遮挡立刻拉近（绝不穿墙），小幅快速平滑
+        curCamDist = Math.max(allowedDist, lerp(curCamDist, allowedDist, 1 - Math.exp(-28 * dt)));
+        if (allowedDist < curCamDist - 1.2) curCamDist = allowedDist;
+      } else {
+        // 脱离遮挡缓慢拉回
+        curCamDist = lerp(curCamDist, allowedDist, 1 - Math.exp(-5.5 * dt));
+      }
+
+      desiredCam.copy(camTarget).addScaledVector(camDirTmp, curCamDist);
+      // 复检：从注视中心到镜头之间是否还有墙挡住视线（供防穿墙验证）
+      const verifyRay = new RAPIER.Ray({ x: camTarget.x, y: camTarget.y, z: camTarget.z }, { x: camDirTmp.x, y: camDirTmp.y, z: camDirTmp.z });
+      const checkHit = world.castRay(verifyRay, Math.max(0.1, curCamDist - 0.35), true, undefined, undefined, undefined, player.body);
+      camOccluded = !!checkHit;
+      camera.position.copy(desiredCam);
+      camera.lookAt(camTarget);
+      camera.getWorldDirection(aimDir);
+
+      // 距离玩家太近时隐藏模型防近裁剪穿脸
+      player.root.visible = camera.position.distanceTo(player.pos) > 1.55;
+      camShake = Math.max(0, camShake - dt * 1.8);
+    }
+
+    function zoneInfo(z: number): { name: string } {
+      return { name: level.getZoneName(z) };
+    }
+
+    // ---------------- 固定步长逻辑（主循环与测试步进共用同一函数，完全确定） ----------------
+    function fixedUpdate(dt: number): void {
+      if ((window as unknown as { __freezePhysics?: boolean }).__freezePhysics) return;
+      inFixedStep = true;
+      try {
+        if (phase !== "paused") {
+          steamTimer -= dt;
+          if (steamTimer <= 0) {
+            steamTimer = 0.14;
+            const b = level.soupSources.find((s) => s.kind === "bowl");
+            if (b && Math.abs(b.z - player.pos.z) < 36) {
+              effects.spawnSteam(b.x, b.surfaceY + 0.3, b.z, 2.6, 1.2, 2.2);
+            }
+          }
+          level.update(dt, player.pos.x, player.pos.y, player.pos.z);
+        }
+
+        if (phase === "playing") {
+          runTime += dt;
+          updateCamera(dt); // 更新瞄准方向 aimDir 与相机朝向
+
+          player.update(dt, input, camYaw, aimDir, true);
+          world.timestep = dt;
+          world.step();
+          player.postPhysicsStep(dt);
+
+          // 真实接触后的机关击退（隔空绝不弹人）
+          const hk = level.checkHazardKnock(player.pos.x, player.pos.y, player.pos.z, player.radius);
+          if (hk && player.burstTimer <= 0) player.applyKnockback(hk.kx, hk.ky, hk.kz);
+
+          const ev = level.consumeEvents();
+          if (ev.steamCaught) {
+            respawnAtCheckpoint();
+            effects.burstParticles(player.pos.x, player.pos.y, player.pos.z, 24, 8, [0xffffff, 0xffe6bd, 0xffd166], 0.7);
+            sfx.sfx("burst");
+            hud.toast("被蒸汽卷回啦 · 快往前冲", "#ff9d3b");
+          }
+          if (ev.egg) {
+            effects.addPuddle(ev.egg.x, ev.egg.y, ev.egg.z, 2.5, "egg");
+            sfx.sfx("egg");
+            effects.burstParticles(ev.egg.x, ev.egg.y + 0.5, ev.egg.z, 16, 6, [0xfff6dc, 0xffd25a], 0.6);
+            player.shake = Math.max(player.shake, 0.12);
+          }
+          if (ev.checkpoint) {
+            const c = ev.checkpoint;
+            player.checkpoint = { x: c.respawnX, y: c.respawnY, z: c.respawnZ, index: c.index, name: c.name };
+            if (player.soup < 45) player.setSoup(45);
+            sfx.sfx("checkpoint");
+            effects.spawnShockRing(c.x, c.y + 0.1, c.z, 0x3ec6b8, 4.5, 0.55);
+            effects.burstParticles(c.x, c.y + 1.5, c.z, 18, 7, [0x3ec6b8, 0xffffff, 0xffd166], 0.8);
+            hud.toast(`检查点 · ${c.name}`, "#3ec6b8");
+          }
+          if (ev.coin > 0) {
+            sfx.sfx("coin", level.consumeCoinComboStep());
+          }
+
+          if (player.pos.distanceTo(level.goalPos) < (level.goalRadius || 2.9)) completeRun();
+          else if (mode === "challenge" && runTime >= CFG.CHALLENGE_LIMIT) failChallenge();
+          player.shake = Math.max(0, player.shake - dt * 2.4);
+          input.endFrame();
+        } else if (phase === "title" || phase === "victory" || phase === "gameover") {
+          updateCamera(dt);
+          player.update(dt, input, camYaw, aimDir, false);
+          world.timestep = dt;
+          world.step();
+          player.postPhysicsStep(dt);
+          if (phase === "victory") {
+            confettiTimer -= dt;
+            if (confettiTimer <= 0) {
+              confettiTimer = 1.2;
+              effects.confettiRain(level.goalPos.x, level.goalPos.y + 5, level.goalPos.z);
+            }
+          }
+          input.endFrame();
+        } else {
+          input.endFrame();
+        }
+      } finally {
+        inFixedStep = false;
+      }
+    }
+
+    const loop = new GameLoop({
+      update: (dt) => { fixedUpdate(dt); },
+      render: () => {
+        const now = performance.now();
+        const rdt = Math.max(0.001, (now - lastRenderNow) / 1000);
+        lastRenderNow = now;
+        fpsAvg = fpsAvg * 0.92 + (1 / rdt) * 0.08;
+
+        // 动态 FOV 强化速度感
+        const hs = Math.hypot(player.vel.x, player.vel.z);
+        const speedFactor = clamp((hs - 9) / 14 + Math.max(0, player.vel.y) / 28, 0, 1);
+        const targetFov = CFG.CAM_FOV_BASE + speedFactor * CFG.CAM_FOV_SPEED_ADD;
+        if (Math.abs(camera.fov - targetFov) > 0.02) {
+          camera.fov = lerp(camera.fov, targetFov, 0.08);
+          camera.updateProjectionMatrix();
+        }
+
+        // 主光随玩家移动保证阴影清晰
+        sun.position.set(player.pos.x + 16, player.pos.y + 32, player.pos.z + 16);
+        sun.target.position.set(player.pos.x, player.pos.y, player.pos.z - 4);
+        sun.target.updateMatrixWorld();
+
+        // 轻震动放在 lookAt 后微调（幅度极小不穿墙）
+        const totalShake = Math.min(0.22, player.shake + camShake);
+        if (totalShake > 0.002) {
+          camera.position.x += (Math.random() - 0.5) * totalShake;
+          camera.position.y += (Math.random() - 0.5) * totalShake;
+        }
+
+        const zi = zoneInfo(player.pos.z);
+        if (phase === "playing") {
+          const snap: HudSnapshot = {
+            phase, mode, time: runTime, bestTime, soup: player.soup, temp: player.temp, radius: player.radius,
+            zoneName: zi.name, checkpointIndex: player.checkpoint.index, checkpointCount: level.checkpoints.length + 1,
+            coinsGot: level.coinsCollected, coinsTotal: level.totalCoins, stats: player.stats, muted: sfx.muted,
+            chaseActive: level.getChaseHud().active, chaseGap: level.getChaseHud().gap01,
+          };
+          hud.update(snap);
+
+          const pr = level.getLessonPrompt(player.pos, {
+            grounded: player.grounded, soup: player.soup,
+            lastJumpAt: player.lastJumpAt, lastBounceAt: player.lastBounceAt,
+            lastBounceWasSlam: player.lastBounceWasSlam, lastSprayLiftGain: player.lastSprayLiftGain,
+            spraying: player.spraying, simTime: player.simTime, temp: player.temp,
+          });
+          if (pr) {
+            const v = new THREE.Vector3(pr.x, pr.y, pr.z).project(camera);
+            // 目标在相机后方时隐藏气泡
+            if (v.z > 1) hud.updateWorldPrompt(null);
+            else hud.updateWorldPrompt({
+              x: (v.x * 0.5 + 0.5) * window.innerWidth,
+              y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+              keys: pr.keys, label: pr.label, mouseKind: pr.mouseKind ?? null,
+            });
+          } else hud.updateWorldPrompt(null);
+        }
+
+        effects.cameraQuat.copy(camera.quaternion);
+        renderer.render(scene, camera);
+        window.__GAME_READY__ = true;
+      },
+    });
+    loop.start();
+
+    // ---------------- 探针与测试调试接口 ----------------
+    const testHeldKeys = new Set<string>();
+    const dispatchKey = (type: "keydown" | "keyup", code: string) => {
+      window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+    };
+
+    window.__gameProbe = () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z });
+    window.__gameDebug = {
+      getState: () => ({
+        chapter: chapterId, phase, mode, time: runTime,
+        pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+        vel: { x: player.vel.x, y: player.vel.y, z: player.vel.z },
+        camPos: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+        camOccluded,
+        soup: player.soup, temp: player.temp, radius: player.radius,
+        grounded: player.grounded, groundY: player.groundY, slamming: player.slamming, spraying: player.spraying,
+        drinking: player.drinking, inRiver: player.inRiver, slickAmount: player.slickAmount,
+        rolling: player.rolling, burstTimer: player.burstTimer, combo: player.combo,
+        lastBounceVy: player.lastBouncePeakVy, lastBounceWasSlam: player.lastBounceWasSlam, lastBounceAt: player.lastBounceAt,
+        stats: { ...player.stats },
+        coins: level.coinsCollected, totalCoins: level.totalCoins,
+        candyBroken: level.candyBroken,
+        candiesBroken: level.candyBlocks.filter((c) => c.broken).length,
+        candyTotal: level.candyBlocks.length,
+        chase: level.getChaseHud(),
+        tempExact: player.temp,
+        groundTag: player.groundTag,
+        squashSy: player.wrapperGroup.scale.y,
+        slick: player.slickAmount,
+        steamLiftNow: level.sampleZones(player.pos.x, player.pos.y, player.pos.z).steamLift,
+        checkpoint: { ...player.checkpoint },
+        goalPos: { x: level.goalPos.x, y: level.goalPos.y, z: level.goalPos.z },
+        puddles: effects.puddles.filter((p) => p.active).length,
+        eggsBroken: level.eggSpots.filter((e) => e.broken).length,
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        fps: Math.round(fpsAvg),
+        glRenderer: (() => {
+          try {
+            const gl = renderer.getContext();
+            const ext = gl.getExtension("WEBGL_debug_renderer_info");
+            return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+          } catch { return "unknown"; }
+        })(),
+        muted: sfx.muted,
+        camYaw, camPitch,
+      }),
+      start: (m?: GameMode, ch?: number) => startRun(m ?? mode, ch),
+      switchChapter: (id: number) => { switchChapter(id); },
+      pause: () => pauseGame(),
+      resume: () => resumeGame(),
+      /** 确定性同步推进 n 个 60Hz 物理帧（不依赖渲染帧率，供自动化物理/通关测试） */
+      stepFrames: (n: number) => {
+        for (let i = 0; i < n; i++) {
+          fixedUpdate(CFG.TIMESTEP);
+          if (phase !== "playing") break;
+        }
+      },
+      /** 测试用按键注入（直接驱动真实 Input 监听） */
+      holdKeys: (codes: string[]) => {
+        // 真实键盘边沿语义：只有新按下的键派发 keydown，松开的派发 keyup（持续按住不重复触发 jump）
+        const next = new Set(codes);
+        for (const c of Array.from(testHeldKeys)) {
+          if (!next.has(c)) { dispatchKey("keyup", c); testHeldKeys.delete(c); }
+        }
+        for (const c of next) {
+          if (!testHeldKeys.has(c)) { dispatchKey("keydown", c); testHeldKeys.add(c); }
+        }
+      },
+      mouseHold: (button: number, down: boolean) => {
+        const evt = new MouseEvent(down ? "mousedown" : "mouseup", { button, bubbles: true });
+        if (down) canvas.dispatchEvent(evt); else window.dispatchEvent(evt);
+      },
+      clearKeys: () => {
+        for (const c of Array.from(testHeldKeys)) { dispatchKey("keyup", c); testHeldKeys.delete(c); }
+        for (const btn of [0, 1, 2]) window.dispatchEvent(new MouseEvent("mouseup", { button: btn, bubbles: true }));
+        input.clearAllInput();
+      },
+      teleport: (x: number, y: number, z: number) => {
+        player.body.setTranslation({ x, y, z }, true);
+        player.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        player.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        player.pos.set(x, y, z);
+        player.vel.set(0, 0, 0);
+        player.burstTimer = 0;
+        player.slamming = false;
+        player.coyote = 0;
+        player.jumpBuffer = 0;
+        camSnap = true;
+        curCamDist = CFG.CAM_DIST;
+      },
+      setSoup: (n: number) => player.setSoup(n),
+      setTemp: (n: number) => { player.temp = n; },
+      setCam: (yaw: number, pitch: number) => { camYaw = yaw; camPitch = pitch; },
+      setTime: (sec: number) => { runTime = sec; },
+      setMode: (m: GameMode) => { mode = m; },
+      resetRun: () => startRun(mode),
+      bestTime: () => bestTime,
+      levelInfo: () => ({
+        jellies: level.jellies.map((j) => ({ x: j.x, topY: j.topY, z: j.z, hx: j.hx, hz: j.hz, isGold: !!j.isGold })),
+        bowls: level.soupSources.filter((s) => s.kind === "bowl").map((b) => ({ x: b.x, y: b.surfaceY, z: b.z })),
+        goal: { x: level.goalPos.x, y: level.goalPos.y, z: level.goalPos.z },
+        start: { x: level.startPos.x, y: level.startPos.y, z: level.startPos.z },
+        checkpoints: level.checkpoints.map((c) => ({ x: c.respawnX, y: c.respawnY, z: c.respawnZ })),
+        geysers: level.geysers.map((g) => ({ x: g.vent.x, y: g.vent.y, z: g.vent.z, radius: g.vent.radius, topY: g.vent.topY, active: g.vent.liftAccel > 0 })),
+        candyBlocks: level.candyBlocks.map((c) => ({ x: c.x, y: c.y, z: c.z, hx: c.hx, hy: c.hy, hz: c.hz, broken: c.broken })),
+        iceZones: level.iceZones.map((z) => ({ ...z })),
+        soupRiver: { ...level.soupRiver },
+        movers: level.getMoverInfo(),
+      }),
+    };
+
+    cleanups.push(() => {
+      loop.stop();
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("pointerlockchange", onPointerLockChange);
+      canvas.removeEventListener("mousedown", onCanvasDown);
+      try { if (document.pointerLockElement === canvas) document.exitPointerLock(); } catch { /* ignore */ }
+      input.dispose();
+      sfx.dispose();
+      hud.dispose();
+      player.dispose();
+      effects.dispose();
+      level.dispose();
+      try { world.free(); } catch { /* ignore */ }
+      renderer.dispose();
+    });
+  })().catch((err) => {
+    console.error("游戏初始化失败：", err);
+    window.__GAME_READY__ = false;
+  });
+}
