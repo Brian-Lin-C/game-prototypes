@@ -24,3 +24,13 @@ npm run dev -- --port 7100 --host 127.0.0.1
 
 - `docs/GDD_净毯事务所_MVP.md`：完整 GDD 存档
 - `docs/净毯事务所_MVP数值表.xlsx`：带公式的数值配置工作簿（工具、材质、污渍、订单、评分、离线、转生天赋与前 30 分钟节奏）
+
+## 持续同步到 GitHub
+
+本项目的远端仓库为 `Brian-Lin-C/game-prototypes` 的 `rug-ritual/` 目录（自动发布到 GitHub Pages）。后续每次修改完成后运行：
+
+```bash
+python scripts/sync_github.py "本次更新说明"
+```
+
+脚本通过本机 Git 凭据管理器鉴权，自动同步源码、BRIEF 与本地 docs 到远端 `main`（非强制推送，遇到并发提交会自动重试）。
