@@ -29,3 +29,15 @@
 npm install
 npm run dev -- --port 7100 --host 127.0.0.1
 ```
+
+---
+
+### 《净毯事务所》P0 手感验证原型
+
+- **在线试玩**：https://brian-lin-c.github.io/game-prototypes/rug-ritual/
+- **原型目录**：[`rug-ritual/`](./rug-ritual/)（纯 Canvas + Web Audio，零构建依赖，`npm run dev` 可本地预览）
+- **验证简报**：[`rug-ritual/BRIEF.md`](./rug-ritual/BRIEF.md)
+- **GDD 存档**：[`rug-ritual/docs/GDD_净毯事务所_MVP.md`](./rug-ritual/docs/GDD_净毯事务所_MVP.md)
+- **数值工作簿**：[`rug-ritual/docs/净毯事务所_MVP数值表.xlsx`](./rug-ritual/docs/净毯事务所_MVP数值表.xlsx)
+
+操作：鼠标左键或单指拖动清洁；`1` 硬毛刷、`2` 泡沫枪、`3` 刮水器、`Space` 下一张、`R` 换毯。

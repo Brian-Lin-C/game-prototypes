@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>净毯事务所 · P0 洗地毯手感原型</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='10' y='10' width='44' height='44' rx='8' fill='%23d98c5f'/><circle cx='32' cy='32' r='15' fill='%23f7e8cf'/><path d='M12 40 Q28 26 52 20' stroke='%23fff' stroke-width='7' stroke-linecap='round'/></svg>" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>净毯事务所 <span class="proto-tag">P0 手感原型</span></h1>
+          <p>刷开泥污 · 喷泡溶油 · 刮出第一条干净分界线</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="coin-pill" title="本局金币仅用于测试即时升级反馈">
+          <span class="coin-dot"></span>
+          <strong id="coinCount">0</strong><span class="unit">g</span>
+        </div>
+        <button id="muteBtn" class="ghost-btn" type="button" aria-label="切换音效">🔊 音效开</button>
+        <button id="newRugBtn" class="ghost-btn" type="button" title="快捷键 R">换一张毯 R</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-column" aria-label="地毯工作台">
+        <div class="status-strip">
+          <div class="clean-block">
+            <div class="clean-number"><span id="cleanPct">0.0</span><small>%</small></div>
+            <div class="clean-label">洁净度</div>
+          </div>
+          <div class="meters">
+            <div class="bar-row">
+              <span class="bar-name">污渍清除</span>
+              <div class="bar-track clean-track"><div id="cleanBar" class="bar-fill clean-fill"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
+              <span id="layerChips" class="layer-chips">泥 · 油</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-name">残余湿度</span>
+              <div class="bar-track water-track"><div id="waterBar" class="bar-fill water-fill"></div></div>
+              <span id="waterPct" class="meter-value">0%</span>
+            </div>
+          </div>
+          <div class="combo-block" id="comboBlock">
+            <div class="combo-label">手速连击</div>
+            <div class="combo-value" id="comboValue">×1.00</div>
+            <div class="combo-track"><div id="comboBar"></div></div>
+          </div>
+        </div>
+
+        <div class="canvas-card" id="canvasCard">
+          <canvas id="rugCanvas" width="960" height="600" aria-label="可刷洗的地毯画布"></canvas>
+          <div class="stage-top-chips">
+            <span id="rugTitleChip" class="rug-chip">柴犬团子 · 短毛门垫</span>
+            <span id="timerChip" class="rug-chip timer-chip">00.0s</span>
+          </div>
+          <div id="coachBubble" class="coach-bubble">按住并拖动刷子，刷开这块泥印</div>
+          <div id="deliverBanner" class="deliver-banner hidden" aria-live="polite">
+            <div class="grade-stamp" id="gradeStamp">S</div>
+            <div class="deliver-info">
+              <div class="deliver-title">交付完成！<span id="patternUnlock">图案已收入图鉴</span></div>
+              <div class="deliver-sub" id="deliverSummary">用时 20.0s · 本单收入 +52g</div>
+            </div>
+            <button id="nextRugBtn" class="primary-btn" type="button">下一张地毯 <kbd>Space</kbd></button>
+          </div>
+        </div>
+
+        <div class="tool-dock" role="toolbar" aria-label="清洁工具">
+          <button class="tool-card active" data-tool="brush" type="button">
+            <span class="keycap">1</span>
+            <span class="tool-icon brush-icon" aria-hidden="true"></span>
+            <span class="tool-copy"><strong>硬毛刷</strong><small>刷泥主力 · 带泡刷油大幅提速</small></span>
+          </button>
+          <button class="tool-card" data-tool="foam" type="button">
+            <span class="keycap">2</span>
+            <span class="tool-icon foam-icon" aria-hidden="true"></span>
+            <span class="tool-copy"><strong>泡沫枪</strong><small>软化油渍 · 留泡 5.5s</small></span>
+          </button>
+          <button class="tool-card" data-tool="squeegee" type="button">
+            <span class="keycap">3</span>
+            <span class="tool-icon squeegee-icon" aria-hidden="true"></span>
+            <span class="tool-copy"><strong>刮水器</strong><small>推出干痕 · 低湿收尾</small></span>
+          </button>
+          <button id="upgradeBrushBtn" class="tool-card upgrade-card" type="button" title="把分段金币立刻转化为刷洗效率">
+            <span class="upgrade-badge">↑</span>
+            <span class="tool-copy"><strong id="upgradeTitle">强化刷头 +20%</strong><small id="upgradeCost">花费 15g · 本局有效</small></span>
+          </button>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="原型观测数据">
+        <section class="panel-card next-step-card">
+          <div class="eyebrow">当前建议</div>
+          <h2 id="hintTitle">先刷开泥印</h2>
+          <p id="hintText">不用追求固定路线，哪里脏刷哪里。洁净度到 25% / 50% / 75% 会立刻发金币。</p>
+          <div class="target-tags" id="targetTags">
+            <span>目标：首单 18—26 秒</span><span>先脏后干</span>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>手感观测数据</h3>
+            <label class="toggle-line" title="用真实刷洗路径自动示范，不直接改血量"><input id="autoDemoToggle" type="checkbox" /> 自动示范</label>
+          </div>
+          <dl class="metrics-grid">
+            <div><dt>本张用时</dt><dd id="mTime">0.0s</dd></div>
+            <div><dt>首次发钱 (25%)</dt><dd id="mFirstPay">—</dd></div>
+            <div><dt>洁净 50% 用时</dt><dd id="mHalf">—</dd></div>
+            <div><dt>峰值连击</dt><dd id="mPeakCombo">×1.00</dd></div>
+            <div><dt>干刷油耗时</dt><dd id="mDryOil">0.0s</dd></div>
+            <div><dt>切换工具</dt><dd id="mSwitches">0 次</dd></div>
+          </dl>
+          <details class="tech-details">
+            <summary>底层参数与测试说明</summary>
+            <p id="techInfo">遮罩网格 210×126 · 插值印章 · 单张完成后按空格继续</p>
+          </details>
+        </section>
+
+        <section class="panel-card checklist-card">
+          <div class="eyebrow">试玩后请判断（不必客气）</div>
+          <ul>
+            <li>不看说明，30 秒内有没有想刷干净的冲动？</li>
+            <li>干刷油很慢 → 换泡沫再刷，差异爽不爽？</li>
+            <li>刮水器推出干痕，是不是最解压的一步？</li>
+            <li>洗完一张后，你会不会主动点“下一张”？</li>
+          </ul>
+          <label class="check-pref"><input id="reduceMotionToggle" type="checkbox" /> 减少画面微震</label>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script src="./game.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,946 @@
+(() => {
+  "use strict";
+
+  // ================= 手感调参区 =================
+  const TUNING = Object.freeze({
+    W: 960, H: 600,
+    RUG_X: 60, RUG_Y: 48, RUG_W: 840, RUG_H: 504,
+    CELL: 4, GW: 210, GH: 126,
+
+    BRUSH_RADIUS: 58, BRUSH_SPACING: 16, BRUSH_MUD_STAMP: 13.0,
+    BRUSH_DRY_OIL_MULT: 0.012, BRUSH_FOAM_OIL_MULT: 0.12, BRUSH_FOAM_MUD_MULT: 1.2,
+
+    FOAM_RADIUS: 64, FOAM_SPACING: 24, FOAM_OIL_STAMP: 0.75,
+    FOAM_DURATION: 5.5, FOAM_WATER_ADD: 7.5,
+
+    SQUEEGEE_HALF_LEN: 84, SQUEEGEE_HALF_THICK: 22,
+    SQUEEGEE_SPACING: 38, SQUEEGEE_REMOVE: 52,
+
+    WATER_FROM_DIRT: 0.46, WATER_MAX: 100,
+    EVAP_PER_SEC: 1.2, WETNESS_DENOM_FACTOR: 0.42,
+
+    IDLE_STAMP_INTERVAL: 0.16, IDLE_STAMP_POWER: 0.48,
+    COMBO_GRACE: 0.55, COMBO_DECAY_PER_SEC: 32, COMBO_MAX_MULT_BONUS: 1.5,
+
+    COMPLETE_DIRT_RATIO: 0.992, COMPLETE_WETNESS_PCT: 10,
+    PAR_TIME_SEC: 30, MAX_PARTICLES: 220, MAX_FLOAT_TEXTS: 24
+  });
+
+  const GW = TUNING.GW, GH = TUNING.GH, N = GW * GH, CELL = TUNING.CELL;
+  const RX = TUNING.RUG_X, RY = TUNING.RUG_Y, RW = TUNING.RUG_W, RH = TUNING.RUG_H;
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("rugCanvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+
+  const patternCanvas = document.createElement("canvas");
+  patternCanvas.width = RW; patternCanvas.height = RH;
+  const pctx = patternCanvas.getContext("2d");
+  const dirtCanvas = document.createElement("canvas");
+  dirtCanvas.width = GW; dirtCanvas.height = GH;
+  const dctx = dirtCanvas.getContext("2d");
+  const dirtImg = dctx.createImageData(GW, GH);
+  const pixels = dirtImg.data;
+  const grain = new Float32Array(N);
+  for (let i = 0; i < N; i++) grain[i] = 0.84 + 0.28 * hash01(i * 1.731 + 17.3);
+
+  const mudHp = new Float32Array(N), mudMax = new Float32Array(N);
+  const oilHp = new Float32Array(N), oilMax = new Float32Array(N);
+  const water = new Float32Array(N), foam = new Float32Array(N);
+  const particles = [], floatTexts = [], streaks = [];
+
+  const TOOLS = {
+    brush: { label: "硬毛刷", spacing: TUNING.BRUSH_SPACING },
+    foam: { label: "泡沫枪", spacing: TUNING.FOAM_SPACING },
+    squeegee: { label: "刮水器", spacing: TUNING.SQUEEGEE_SPACING }
+  };
+  const PATTERNS = [
+    { name: "柴犬团子", sub: "短毛门垫", oilWeight: 0 },
+    { name: "柿子丰收", sub: "短毛花毯", oilWeight: 0.24 },
+    { name: "暖阳花砖", sub: "几何短绒毯", oilWeight: 0.28 },
+    { name: "菱格记忆", sub: "复古门厅毯", oilWeight: 0.3 }
+  ];
+
+  const S = {
+    tool: "brush", brushLevel: 0, coins: 0, runEarned: 0,
+    rugSerial: 0, patternIndex: 0,
+    elapsed: 0, started: false, completed: false, bannerShown: false, bannerDelay: 0,
+    clean: 0, wetness: 0, mudSum: 0, oilSum: 0, waterSum: 0, initMud: 1, initOil: 0, initDirt: 1,
+    heat: 0, peakCombo: 1, lastWorkAt: -10, comboMult: 1,
+    milestones: { m25: false, m50: false, m75: false },
+    times: { t25: null, t50: null, t75: null },
+    metrics: { dryOilSec: 0, switches: 0, maxCombo: 1, deliveries: 0 },
+    hintPos: { x: RX + RW * 0.5, y: RY + RH * 0.5 },
+    pointer: { x: 480, y: 300, px: 480, py: 300, down: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
+    visualDirty: true, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
+    soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, fps: 60,
+    auto: { mode: "scrub", oilPhase: "", angle: 0, phaseTimer: 0, rowY: 64, dir: 1, target: null, retargetTimer: 0, waitNext: 0, x: 480, y: 300 }
+  };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return s - Math.floor(s); }
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function fmtTime(t) { return t === null || t === undefined ? "—" : t.toFixed(1) + "s"; }
+
+  // ================= Web Audio 合成音效 =================
+  class SoundEngine {
+    constructor() { this.ctx = null; this.muted = false; this.scrubGain = null; this.scrubFilter = null; this.sqGain = null; this.sqFilter = null; this.lastPop = 0; }
+    ensure() {
+      if (this.muted) return;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        const master = this.ctx.createGain(); master.gain.value = 0.72; master.connect(this.ctx.destination); this.master = master;
+        const len = this.ctx.sampleRate * 2;
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) { const white = Math.random() * 2 - 1; last = last * 0.72 + white * 0.28; data[i] = last * 1.8; }
+        const src1 = this.ctx.createBufferSource(); src1.buffer = buf; src1.loop = true;
+        this.scrubFilter = this.ctx.createBiquadFilter(); this.scrubFilter.type = "bandpass"; this.scrubFilter.frequency.value = 900; this.scrubFilter.Q.value = 0.9;
+        this.scrubGain = this.ctx.createGain(); this.scrubGain.gain.value = 0;
+        src1.connect(this.scrubFilter); this.scrubFilter.connect(this.scrubGain); this.scrubGain.connect(master); src1.start();
+
+        const src2 = this.ctx.createBufferSource(); src2.buffer = buf; src2.loop = true; src2.playbackRate.value = 1.23;
+        this.sqFilter = this.ctx.createBiquadFilter(); this.sqFilter.type = "bandpass"; this.sqFilter.frequency.value = 2100; this.sqFilter.Q.value = 1.6;
+        this.sqGain = this.ctx.createGain(); this.sqGain.gain.value = 0;
+        src2.connect(this.sqFilter); this.sqFilter.connect(this.sqGain); this.sqGain.connect(master); src2.start();
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    }
+    setLoops(scrubLevel, sqLevel, speedRatio, foamy) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      this.scrubGain.gain.setTargetAtTime(clamp(scrubLevel, 0, 0.12), now, 0.035);
+      this.scrubFilter.frequency.setTargetAtTime((foamy ? 1180 : 860) + speedRatio * 240, now, 0.06);
+      this.sqGain.gain.setTargetAtTime(clamp(sqLevel, 0, 0.13), now, 0.03);
+      this.sqFilter.frequency.setTargetAtTime(1750 + speedRatio * 650, now, 0.05);
+    }
+    tone(freq, dur = 0.12, gain = 0.06, type = "sine", delay = 0) {
+      if (!this.ctx || this.muted) return;
+      const t = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+    }
+    pop() {
+      if (!this.ctx || this.muted) return;
+      const t = performance.now();
+      if (t - this.lastPop < 95) return;
+      this.lastPop = t;
+      this.tone(520 + Math.random() * 320, 0.045, 0.018, "sine");
+    }
+    milestone(step) { [523.25, 659.25, 783.99].forEach((f, i) => this.tone(f * (1 + step * 0.06), 0.24, 0.05, "triangle", i * 0.055)); }
+    upgrade() { this.tone(440, 0.09, 0.05, "triangle"); this.tone(660, 0.14, 0.055, "triangle", 0.06); this.tone(880, 0.18, 0.04, "sine", 0.11); }
+    deliver() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, 0.42, 0.055, "sine", i * 0.075)); this.tone(180, 0.12, 0.045, "triangle", 0.02); }
+  }
+  const sound = new SoundEngine();
+
+  // ================= 图案绘制 =================
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  function drawPattern(index) {
+    const c = pctx, w = RW, h = RH;
+    c.clearRect(0, 0, w, h);
+    const palettes = [
+      { bg: "#e9c98f", border: "#b85b3e", inner: "#f7ead2", accent: "#567d6d", accent2: "#d96f43" },
+      { bg: "#f3e5ca", border: "#a94735", inner: "#d96b42", accent: "#5a8064", accent2: "#e4a83c" },
+      { bg: "#dcebe7", border: "#386b6c", inner: "#f6efe0", accent: "#e58b3d", accent2: "#397b7b" },
+      { bg: "#293d52", border: "#d59a4b", inner: "#efe2c4", accent: "#bd5445", accent2: "#4c8c86" }
+    ];
+    const p = palettes[index % palettes.length];
+    c.fillStyle = p.bg; c.fillRect(0, 0, w, h);
+    c.fillStyle = p.border; c.fillRect(0, 0, w, 26); c.fillRect(0, h - 26, w, 26); c.fillRect(0, 0, 26, h); c.fillRect(w - 26, 0, 26, h);
+    c.fillStyle = p.inner;
+    for (let x = 20; x < w - 12; x += 30) {
+      c.beginPath(); c.moveTo(x, 6); c.lineTo(x + 10, 13); c.lineTo(x, 20); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(x, h - 20); c.lineTo(x + 10, h - 13); c.lineTo(x, h - 6); c.closePath(); c.fill();
+    }
+    c.strokeStyle = p.accent2; c.lineWidth = 5; c.strokeRect(36, 36, w - 72, h - 72);
+
+    if (index % 4 === 0) {
+      c.fillStyle = p.inner;
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; c.beginPath(); c.arc(w / 2 + Math.cos(a) * 290, h / 2 + Math.sin(a) * 175, 24, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = "#f5dfb8"; c.beginPath(); c.arc(w / 2, h / 2 + 8, 150, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#d98243";
+      c.beginPath(); c.moveTo(w / 2 - 135, h / 2 - 55); c.lineTo(w / 2 - 112, h / 2 - 175); c.lineTo(w / 2 - 35, h / 2 - 125); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(w / 2 + 135, h / 2 - 55); c.lineTo(w / 2 + 112, h / 2 - 175); c.lineTo(w / 2 + 35, h / 2 - 125); c.closePath(); c.fill();
+      c.beginPath(); c.arc(w / 2, h / 2 - 20, 122, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#fff4df"; c.beginPath(); c.ellipse(w / 2, h / 2 + 26, 82, 68, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#3b2c26";
+      c.beginPath(); c.ellipse(w / 2 - 46, h / 2 - 30, 11, 15, 0, 0, Math.PI * 2); c.ellipse(w / 2 + 46, h / 2 - 30, 11, 15, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(w / 2, h / 2 + 8, 15, 10, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "#3b2c26"; c.lineWidth = 4;
+      c.beginPath(); c.arc(w / 2 - 12, h / 2 + 25, 12, 0.2, Math.PI - 0.2); c.stroke();
+      c.beginPath(); c.arc(w / 2 + 12, h / 2 + 25, 12, 0.2, Math.PI - 0.2); c.stroke();
+      c.fillStyle = "rgba(238,120,115,.5)";
+      c.beginPath(); c.ellipse(w / 2 - 76, h / 2 + 4, 19, 11, 0, 0, Math.PI * 2); c.ellipse(w / 2 + 76, h / 2 + 4, 19, 11, 0, 0, Math.PI * 2); c.fill();
+      for (const [px, py] of [[140, 120], [w - 140, 120], [140, h - 120], [w - 140, h - 120]]) {
+        c.fillStyle = p.accent; c.beginPath(); c.ellipse(px, py + 8, 16, 12, 0, 0, Math.PI * 2); c.fill();
+        for (let k = -1; k <= 1; k++) { c.beginPath(); c.arc(px + k * 16, py - 10 - Math.abs(k) * 3, 6.5, 0, Math.PI * 2); c.fill(); }
+      }
+    } else if (index % 4 === 1) {
+      c.fillStyle = "#e7cf9f"; c.fillRect(46, 46, w - 92, h - 92);
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++) {
+        const cx = 112 + col * 154 + (row % 2) * 18, cy = 104 + row * 146;
+        c.fillStyle = p.accent;
+        c.beginPath(); c.ellipse(cx - 28, cy - 32, 30, 14, -0.5, 0, Math.PI * 2); c.ellipse(cx + 28, cy - 32, 30, 14, 0.5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = col % 2 ? "#e87938" : "#dc6035"; c.beginPath(); c.arc(cx, cy, 42, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "rgba(255,210,120,.5)"; c.beginPath(); c.arc(cx - 13, cy - 13, 12, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#3f644e"; c.beginPath(); c.arc(cx, cy - 34, 9, 0, Math.PI * 2); c.fill();
+      }
+    } else if (index % 4 === 2) {
+      c.fillStyle = p.inner; c.fillRect(46, 46, w - 92, h - 92);
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 6; col++) {
+        const cx = 96 + col * 130, cy = 100 + row * 152;
+        c.fillStyle = (row + col) % 2 ? p.accent : p.accent2;
+        c.beginPath(); c.moveTo(cx, cy - 52); c.lineTo(cx + 48, cy); c.lineTo(cx, cy + 52); c.lineTo(cx - 48, cy); c.closePath(); c.fill();
+        c.fillStyle = "#f8efdb"; c.beginPath(); c.arc(cx, cy, 22, 0, Math.PI * 2); c.fill();
+        c.fillStyle = (row + col) % 2 ? p.accent2 : p.accent; c.beginPath(); c.arc(cx, cy, 10, 0, Math.PI * 2); c.fill();
+      }
+    } else {
+      c.fillStyle = p.inner; c.fillRect(46, 46, w - 92, h - 92);
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 7; col++) {
+        const cx = 74 + col * 116, cy = 82 + row * 112;
+        c.fillStyle = (row + col) % 3 === 0 ? p.accent : ((row + col) % 3 === 1 ? p.border : p.accent2);
+        c.beginPath(); c.moveTo(cx, cy - 44); c.lineTo(cx + 46, cy); c.lineTo(cx, cy + 44); c.lineTo(cx - 46, cy); c.closePath(); c.fill();
+        c.fillStyle = "#f4e9d3"; c.beginPath(); c.arc(cx, cy, 12, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.save();
+    c.globalAlpha = 0.045; c.strokeStyle = "#3b2b1f"; c.lineWidth = 1;
+    for (let y = 1; y < h; y += 4) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y + 1); c.stroke(); }
+    c.globalAlpha = 0.03;
+    for (let x = 1; x < w; x += 5) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+    c.restore();
+  }
+
+  function startRug(patternIdx = null) {
+    mudHp.fill(0); mudMax.fill(0); oilHp.fill(0); oilMax.fill(0); water.fill(0); foam.fill(0);
+    particles.length = 0; floatTexts.length = 0; streaks.length = 0;
+    if (patternIdx !== null) S.patternIndex = patternIdx; else S.patternIndex = S.rugSerial % PATTERNS.length;
+    const spec = PATTERNS[S.patternIndex];
+    const seed = 9301 + S.rugSerial * 7919 + S.patternIndex * 131;
+    const rng = mulberry32(seed);
+    const blobs = [];
+    for (let i = 0, n = 24 + Math.floor(rng() * 8); i < n; i++) {
+      blobs.push({ x: 70 + rng() * (RW - 140), y: 60 + rng() * (RH - 120), r: 40 + rng() * 64, strength: 0.72 + rng() * 0.42 });
+    }
+    const footprints = [];
+    for (let f = 0; f < 5; f++) footprints.push({ x: 110 + rng() * (RW - 220), y: 100 + rng() * (RH - 200), a: (rng() - 0.5) * 1.2, s: 0.85 + rng() * 0.25 });
+    const oilBlobs = [];
+    if (spec.oilWeight > 0) for (let i = 0, n = 9 + Math.floor(rng() * 4); i < n; i++) oilBlobs.push({ x: 80 + rng() * (RW - 160), y: 70 + rng() * (RH - 140), r: 34 + rng() * 44, strength: 0.9 + rng() * 0.3 });
+
+    let mudSum = 0, oilSum = 0;
+    let bestBlob = blobs[0], bestW = -1;
+    for (const b of blobs) { const s = b.strength * b.r; if (s > bestW) { bestW = s; bestBlob = b; } }
+    S.hintPos = { x: RX + bestBlob.x, y: RY + bestBlob.y };
+
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+      const i = gy * GW + gx, lx = (gx + 0.5) * CELL, ly = (gy + 0.5) * CELL;
+      const noise = (hash01(i * 0.713 + seed) - 0.5) * 0.22;
+      let m = 0;
+      for (const b of blobs) {
+        const dx = lx - b.x, dy = ly - b.y, d = Math.sqrt(dx * dx + dy * dy) / b.r;
+        if (d < 1.12) m = Math.max(m, (1.12 - d) * b.strength * 1.45);
+      }
+      for (const fp of footprints) {
+        const dx = lx - fp.x, dy = ly - fp.y;
+        const ux = (dx * Math.cos(fp.a) + dy * Math.sin(fp.a)) / (17 * fp.s), uy = (-dx * Math.sin(fp.a) + dy * Math.cos(fp.a)) / (31 * fp.s);
+        const sole = Math.hypot(ux, uy);
+        let toe = 0;
+        for (let t = -1.5; t <= 1.5; t += 1) {
+          const tx = t * 10 * fp.s, ty = -42 * fp.s - Math.abs(t) * 3;
+          const wx = dx * Math.cos(fp.a) - dy * Math.sin(fp.a) - tx, wy = dx * Math.sin(fp.a) + dy * Math.cos(fp.a) - ty;
+          toe = Math.max(toe, 1 - Math.hypot(wx, wy) / (6.5 * fp.s));
+        }
+        m = Math.max(m, Math.max(1.05 - sole, toe) * 1.3);
+      }
+      m = clamp((m + noise - 0.18) / 0.75, 0, 1);
+      let o = 0;
+      for (const ob of oilBlobs) {
+        const d = Math.hypot(lx - ob.x, ly - ob.y) / ob.r;
+        if (d < 1.15) o = Math.max(o, (1.15 - d) * ob.strength * 1.35);
+      }
+      o = clamp((o + noise * 0.7 - 0.15) / 0.72, 0, 1);
+      if (o > 0.25) m *= 0.48;
+      const mm = Math.round(m * 100), om = Math.round(o * 100);
+      mudMax[i] = mm; mudHp[i] = mm; oilMax[i] = om; oilHp[i] = om;
+      mudSum += mm; oilSum += om;
+    }
+    S.initMud = Math.max(1, mudSum); S.initOil = oilSum; S.initDirt = Math.max(1, mudSum + oilSum);
+    S.mudSum = mudSum; S.oilSum = oilSum; S.waterSum = 0;
+    S.clean = 0; S.wetness = 0; S.elapsed = 0; S.started = false; S.completed = false; S.bannerShown = false; S.bannerDelay = 0;
+    S.heat = 0; S.comboMult = 1; S.peakCombo = 1; S.lastWorkAt = -10;
+    S.milestones = { m25: false, m50: false, m75: false }; S.times = { t25: null, t50: null, t75: null };
+    S.metrics.dryOilSec = 0; S.metrics.switches = 0; S.metrics.maxCombo = 1;
+    S.shake = 0; S.revealSweep = -1; S.oilContactSec = 0;
+    S.pointer.down = false; S.pointer.totalDist = 0; S.pointer.nextStamp = 0;
+    S.auto.mode = "scrub"; S.auto.angle = 0; S.auto.phaseTimer = 0; S.auto.rowY = 64; S.auto.dir = 1; S.auto.waitNext = 0; S.auto.target = null;
+    S.auto.x = S.hintPos.x; S.auto.y = S.hintPos.y;
+    S.visualDirty = true;
+    drawPattern(S.patternIndex);
+    $("rugTitleChip").textContent = `${spec.name} · ${spec.sub}`;
+    $("deliverBanner").classList.add("hidden");
+    $("autoDemoToggle").checked = false;
+    S.pointer.isVirtual = false;
+    updateCoachLive(true); updateUI(true);
+  }
+
+  // ================= 粒子浮字 =================
+  function spawnParticle(p) { if (particles.length >= TUNING.MAX_PARTICLES) particles.shift(); particles.push(p); }
+  function addFloatText(x, y, text, color = "#fff6d9", size = 20) { if (floatTexts.length >= TUNING.MAX_FLOAT_TEXTS) floatTexts.shift(); floatTexts.push({ x, y, text, color, size, life: 1, max: 1 }); }
+  function updateEffects(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.gravity || 0) * dt; if (p.life <= 0) particles.splice(i, 1); }
+    for (let i = floatTexts.length - 1; i >= 0; i--) { const t = floatTexts[i]; t.life -= dt; t.y -= 36 * dt; if (t.life <= 0) floatTexts.splice(i, 1); }
+    for (let i = streaks.length - 1; i >= 0; i--) { streaks[i].life -= dt; if (streaks[i].life <= 0) streaks.splice(i, 1); }
+  }
+
+  // ================= 清洁逻辑 =================
+  function localCellBounds(cx, cy, r) {
+    return {
+      x0: clamp(Math.floor((cx - RX - r) / CELL), 0, GW - 1), x1: clamp(Math.floor((cx - RX + r) / CELL), 0, GW - 1),
+      y0: clamp(Math.floor((cy - RY - r) / CELL), 0, GH - 1), y1: clamp(Math.floor((cy - RY + r) / CELL), 0, GH - 1)
+    };
+  }
+
+  function brushStamp(cx, cy, powerScale = 1) {
+    if (S.completed || cx < RX - 60 || cx > RX + RW + 60 || cy < RY - 60 || cy > RY + RH + 60) return;
+    const r = TUNING.BRUSH_RADIUS, r2 = r * r, b = localCellBounds(cx, cy, r), combo = S.comboMult;
+    let removedTotal = 0, anyFoam = false;
+    const levelMult = 1 + S.brushLevel * 0.2;
+    for (let gy = b.y0; gy <= b.y1; gy++) {
+      const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
+      for (let gx = b.x0; gx <= b.x1; gx++) {
+        const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const i = gy * GW + gx, w = 1 - 0.36 * (d2 / r2), m = mudHp[i], o = oilHp[i];
+        if (m <= 0 && o <= 0) continue;
+        const hasFoam = foam[i] > 0;
+        if (hasFoam) anyFoam = true;
+        const mDmg = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w * (hasFoam ? TUNING.BRUSH_FOAM_MUD_MULT : 1);
+        const oDmg = TUNING.BRUSH_MUD_STAMP * powerScale * levelMult * w * (hasFoam ? TUNING.BRUSH_FOAM_OIL_MULT : TUNING.BRUSH_DRY_OIL_MULT);
+        const rm = Math.min(m, mDmg * combo), ro = Math.min(o, oDmg * combo);
+        const oldW = water[i];
+        const newW = Math.min(TUNING.WATER_MAX, oldW + (rm + ro) * TUNING.WATER_FROM_DIRT);
+        if (rm > 0) { mudHp[i] = m - rm; S.mudSum -= rm; }
+        if (ro > 0) { oilHp[i] = o - ro; S.oilSum -= ro; }
+        water[i] = newW; S.waterSum += newW - oldW;
+        removedTotal += rm + ro;
+      }
+    }
+    if (removedTotal > 0.01) {
+      S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
+      S.soundEnergy += removedTotal * (anyFoam ? 0.002 : 0.0016);
+      S.heat = Math.min(100, S.heat + (1.6 + Math.min(5.2, removedTotal * 0.045)) * powerScale);
+      S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
+      if (S.comboMult > S.metrics.maxCombo) S.metrics.maxCombo = S.comboMult;
+      const count = Math.min(5, Math.ceil(removedTotal / 9));
+      for (let k = 0; k < count; k++) {
+        const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
+        spawnParticle({ x: cx + (Math.random() - 0.5) * 30, y: cy + (Math.random() - 0.5) * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, gravity: 260, life: 0.28 + Math.random() * 0.18, max: 0.46, size: 2.4 + Math.random() * 2.8, color: anyFoam ? "#eefaff" : "#6d523d", type: anyFoam ? "bubble" : "dirt" });
+      }
+      if (anyFoam && Math.random() < 0.6) sound.pop();
+    }
+  }
+
+  function foamStamp(cx, cy, powerScale = 1) {
+    if (S.completed) return;
+    const r = TUNING.FOAM_RADIUS, r2 = r * r, b = localCellBounds(cx, cy, r);
+    for (let gy = b.y0; gy <= b.y1; gy++) {
+      const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
+      for (let gx = b.x0; gx <= b.x1; gx++) {
+        const wx = RX + (gx + 0.5) * CELL, dx = wx - cx, d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const i = gy * GW + gx, w = 1 - 0.45 * (d2 / r2);
+        foam[i] = Math.max(foam[i], TUNING.FOAM_DURATION * Math.min(1.2, 0.55 + w * 0.5));
+        const wAdd = Math.min(TUNING.WATER_MAX - water[i], TUNING.FOAM_WATER_ADD * w * powerScale);
+        water[i] += wAdd; S.waterSum += wAdd;
+        if (oilHp[i] > 0) { const ro = Math.min(oilHp[i], TUNING.FOAM_OIL_STAMP * w * powerScale * S.comboMult); oilHp[i] -= ro; S.oilSum -= ro; }
+      }
+    }
+    S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
+    S.heat = Math.min(100, S.heat + 0.35 * powerScale);
+    S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
+    sound.pop();
+    for (let k = 0; k < 2; k++) {
+      const a = Math.random() * Math.PI * 2, rr = Math.random() * r * 0.7;
+      spawnParticle({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, vx: (Math.random() - 0.5) * 24, vy: -24 - Math.random() * 30, gravity: -12, life: 0.55 + Math.random() * 0.3, max: 0.85, size: 4 + Math.random() * 6, color: "#f5fdff", type: "foam" });
+    }
+  }
+
+  function squeegeeStamp(cx, cy, angle, powerScale = 1) {
+    if (S.completed) return;
+    const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
+    const halfL = TUNING.SQUEEGEE_HALF_LEN, halfT = TUNING.SQUEEGEE_HALF_THICK;
+    const b = localCellBounds(cx, cy, halfL + halfT);
+    let removed = 0;
+    for (let gy = b.y0; gy <= b.y1; gy++) {
+      const wy = RY + (gy + 0.5) * CELL, dy = wy - cy;
+      for (let gx = b.x0; gx <= b.x1; gx++) {
+        const wx = RX + (gx + 0.5) * CELL, dx = wx - cx;
+        const along = dx * nx + dy * ny, across = dx * ux + dy * uy;
+        if (Math.abs(along) > halfL || Math.abs(across) > halfT) continue;
+        const i = gy * GW + gx, edgeFall = clamp((halfL - Math.abs(along)) / 14 + 0.35, 0, 1);
+        const rm = Math.min(water[i], TUNING.SQUEEGEE_REMOVE * edgeFall * powerScale);
+        water[i] -= rm; S.waterSum -= rm; removed += rm; foam[i] *= 0.2;
+      }
+    }
+    S.visualDirty = true;
+    if (removed > 0.5) {
+      S.started = true; S.lastWorkAt = S.simTime; S.squeegeeEnergy += removed * 0.004;
+      S.heat = Math.min(100, S.heat + Math.min(2.2, removed * 0.008) * powerScale);
+      S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
+      streaks.push({ x: cx, y: cy, ux: nx, uy: ny, half: halfL * 0.92, life: 0.42, max: 0.42 });
+      if (streaks.length > 36) streaks.shift();
+      for (let k = 0; k < 2; k++) {
+        const side = k ? 1 : -1;
+        spawnParticle({ x: cx + nx * halfL * side * (0.7 + Math.random() * 0.25), y: cy + ny * halfL * side * (0.7 + Math.random() * 0.25), vx: nx * side * (40 + Math.random() * 50) + ux * 40, vy: ny * side * 50 + uy * 40, gravity: 120, life: 0.3 + Math.random() * 0.2, max: 0.5, size: 2 + Math.random() * 2, color: "#bce8f7", type: "water" });
+      }
+    }
+  }
+
+  function stampAt(cx, cy, scale = 1, moveAngle = S.pointer.angle) {
+    if (S.tool === "brush") brushStamp(cx, cy, scale);
+    else if (S.tool === "foam") foamStamp(cx, cy, scale);
+    else squeegeeStamp(cx, cy, moveAngle, scale);
+  }
+
+  function feedMoveTo(x, y) {
+    const p = S.pointer, prevX = p.x, prevY = p.y;
+    const dx = x - prevX, dy = y - prevY, segLen = Math.hypot(dx, dy);
+    if (segLen < 0.001) return;
+    p.angle = Math.atan2(dy, dx); p.px = prevX; p.py = prevY;
+    const spacing = TOOLS[S.tool].spacing;
+    const startDist = p.totalDist, endDist = startDist + segLen;
+    while (p.nextStamp <= endDist) {
+      const t = clamp((p.nextStamp - startDist) / segLen, 0, 1);
+      stampAt(lerp(prevX, x, t), lerp(prevY, y, t), 1, p.angle);
+      p.nextStamp += spacing;
+    }
+    p.totalDist = endDist; p.x = x; p.y = y; p.idleTimer = 0;
+    S.auto.x = x; S.auto.y = y;
+  }
+
+  function beginStroke(x, y) {
+    const p = S.pointer;
+    p.down = true; p.x = x; p.y = y; p.px = x; p.py = y; p.totalDist = 0; p.nextStamp = TOOLS[S.tool].spacing; p.idleTimer = 0;
+    stampAt(x, y, 1, p.angle);
+  }
+  function endStroke() { S.pointer.down = false; }
+
+  function selectTool(tool, byUser = true) {
+    if (!TOOLS[tool] || S.tool === tool) return;
+    S.tool = tool;
+    if (byUser && S.started && !S.completed) S.metrics.switches++;
+    S.pointer.totalDist = 0; S.pointer.nextStamp = TOOLS[tool].spacing;
+    document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => btn.classList.toggle("active", btn.dataset.tool === tool));
+    updateCoachLive(true);
+  }
+
+  // ================= 自动示范 =================
+  function averageFoamAround(cx, cy, rad = 50) {
+    const b = localCellBounds(cx, cy, rad); let v = 0, c = 0;
+    for (let gy = b.y0; gy <= b.y1; gy += 2) for (let gx = b.x0; gx <= b.x1; gx += 2) { v += foam[gy * GW + gx]; c++; }
+    return c ? v / c : 0;
+  }
+  function findAutoTarget() {
+    let bestScore = -Infinity, bx = S.hintPos.x, by = S.hintPos.y, type = "mud";
+    for (let gy = 2; gy < GH - 2; gy += 2) for (let gx = 2; gx < GW - 2; gx += 2) {
+      const i = gy * GW + gx, m = mudHp[i], o = oilHp[i];
+      if (m + o < 0.2) continue;
+      const wx = RX + (gx + 0.5) * CELL, wy = RY + (gy + 0.5) * CELL;
+      const score = (m + o * 1.35) - Math.hypot(wx - S.auto.x, wy - S.auto.y) * 0.42 + hash01(i + Math.floor(S.simTime * 2)) * 18;
+      if (score > bestScore) { bestScore = score; bx = wx; by = wy; type = o > m * 0.85 ? "oil" : "mud"; }
+    }
+    return { x: bx, y: by, type };
+  }
+  function mudHpAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? mudHp[gy * GW + gx] : 0; }
+  function oilHpAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? oilHp[gy * GW + gx] : 0; }
+  function foamAt(x, y) { const gx = Math.floor((x - RX) / CELL), gy = Math.floor((y - RY) / CELL); return gx >= 0 && gx < GW && gy >= 0 && gy < GH ? foam[gy * GW + gx] : 0; }
+
+  function moveVirtualToward(tx, ty, maxStep) {
+    const dx = tx - S.pointer.x, dy = ty - S.pointer.y, d = Math.hypot(dx, dy);
+    if (d < 0.001) return;
+    const step = Math.min(d, maxStep);
+    feedMoveTo(S.pointer.x + (dx / d) * step, S.pointer.y + (dy / d) * step);
+  }
+
+  function updateAutoDemo(dt) {
+    if (S.completed) {
+      S.auto.waitNext += dt; endStroke();
+      if (S.auto.waitNext > 2.6 && $("autoDemoToggle").checked) nextRug();
+      return;
+    }
+    S.started = true; S.pointer.isVirtual = true; S.pointer.down = true;
+    S.auto.retargetTimer -= dt; S.auto.phaseTimer += dt;
+    if (S.auto.mode === "scrub") {
+      if (S.clean >= TUNING.COMPLETE_DIRT_RATIO) { S.auto.mode = "squeegee"; S.auto.phaseTimer = 0; }
+      if (S.auto.retargetTimer <= 0 || !S.auto.target || (mudHpAt(S.auto.target.x, S.auto.target.y) + oilHpAt(S.auto.target.x, S.auto.target.y) < 0.5)) {
+        S.auto.target = findAutoTarget(); S.auto.retargetTimer = 0.32;
+      }
+      const t = S.auto.target;
+      let desiredTool = "brush";
+      if (t.type === "oil") {
+        const localFoam = averageFoamAround(t.x, t.y);
+        if (localFoam < 1.2 && S.auto.oilPhase !== "spray") { S.auto.oilPhase = "spray"; S.auto.phaseTimer = 0; }
+        if (S.auto.oilPhase === "spray") {
+          desiredTool = "foam";
+          if (S.auto.phaseTimer > 0.55 || localFoam > 3.2) { S.auto.oilPhase = "brush"; S.auto.phaseTimer = 0; }
+        } else {
+          desiredTool = "brush";
+          if (S.auto.phaseTimer > 1.8 && localFoam < 0.8) { S.auto.oilPhase = "spray"; S.auto.phaseTimer = 0; }
+        }
+      } else { S.auto.oilPhase = ""; desiredTool = "brush"; }
+      selectTool(desiredTool, false);
+      S.auto.angle += dt * 11;
+      const radius = desiredTool === "foam" ? 30 : 40;
+      moveVirtualToward(t.x + Math.cos(S.auto.angle) * radius, t.y + Math.sin(S.auto.angle) * radius * 0.75, 760 * dt);
+    } else {
+      selectTool("squeegee", false);
+      const targetX = S.auto.dir > 0 ? RX + RW - 12 : RX + 12;
+      if (Math.abs(S.pointer.x - targetX) < 24) {
+        S.auto.dir *= -1; S.auto.rowY += 42; if (S.auto.rowY > RY + RH - 12) S.auto.rowY = RY + 12;
+      }
+      const nx = clamp(S.pointer.x + S.auto.dir * 860 * dt, RX + 8, RX + RW - 8);
+      feedMoveTo(nx, lerp(S.pointer.y, S.auto.rowY, Math.min(1, dt * 9)));
+    }
+  }
+
+  // ================= 主循环 =================
+  let lastFrame = performance.now();
+  function frame(now) {
+    const rawDt = (now - lastFrame) / 1000; lastFrame = now;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
+    S.fps = lerp(S.fps, 1 / Math.max(0.001, rawDt || 0.016), 0.06);
+    S.simTime += dt;
+
+    if ($("autoDemoToggle").checked) updateAutoDemo(dt);
+    else if (S.pointer.down && !S.completed) {
+      S.pointer.idleTimer += dt;
+      if (S.pointer.idleTimer >= TUNING.IDLE_STAMP_INTERVAL) { S.pointer.idleTimer = 0; stampAt(S.pointer.x, S.pointer.y, TUNING.IDLE_STAMP_POWER, S.pointer.angle); }
+    }
+
+    if (S.started && !S.completed) S.elapsed += dt;
+    if (S.simTime - S.lastWorkAt > TUNING.COMBO_GRACE) S.heat = Math.max(0, S.heat - TUNING.COMBO_DECAY_PER_SEC * dt);
+    S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
+    if (S.comboMult > S.metrics.maxCombo) S.metrics.maxCombo = S.comboMult;
+
+    S.evapTimer += dt;
+    if (S.evapTimer >= 0.1) {
+      const step = S.evapTimer; S.evapTimer = 0; let wChanged = false;
+      for (let i = 0; i < N; i++) {
+        if (foam[i] > 0) foam[i] = Math.max(0, foam[i] - step);
+        if (water[i] > 0) { const nw = Math.max(0, water[i] - TUNING.EVAP_PER_SEC * step); S.waterSum -= water[i] - nw; water[i] = nw; wChanged = true; }
+      }
+      if (wChanged) S.visualDirty = true;
+    }
+
+    if (S.mudSum < 0) S.mudSum = 0;
+    if (S.oilSum < 0) S.oilSum = 0;
+    let clean = clamp(1 - (S.mudSum + S.oilSum) / S.initDirt, 0, 1);
+    if (clean >= TUNING.COMPLETE_DIRT_RATIO && !S.completed) {
+      S.mudSum = 0; S.oilSum = 0; for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; }
+      clean = 1; S.visualDirty = true;
+    }
+    S.clean = clean;
+    S.wetness = clamp((S.waterSum / (S.initDirt * TUNING.WETNESS_DENOM_FACTOR)) * 100, 0, 100);
+    checkMilestones();
+
+    if (!S.completed && S.started && S.pointer.down && S.tool === "brush") {
+      const m = mudHpAt(S.pointer.x, S.pointer.y), o = oilHpAt(S.pointer.x, S.pointer.y), f = foamAt(S.pointer.x, S.pointer.y);
+      if (o > 4 && f <= 0) { S.oilContactSec += dt; S.metrics.dryOilSec = S.oilContactSec; }
+      else S.oilContactSec = Math.max(0, S.oilContactSec - dt * 2);
+    }
+    if (!S.completed && clean >= TUNING.COMPLETE_DIRT_RATIO && S.wetness <= TUNING.COMPLETE_WETNESS_PCT) completeRug();
+    if (S.completed && !S.bannerShown) {
+      S.bannerDelay -= dt;
+      if (S.bannerDelay <= 0) { S.bannerShown = true; $("deliverBanner").classList.remove("hidden"); }
+    }
+
+    const movingSpeed = S.pointer.down ? 1 : 0.4;
+    const scrubLv = S.pointer.down && S.tool === "brush" ? S.soundEnergy : 0;
+    const foamLv = S.pointer.down && S.tool === "foam" ? 0.035 : 0;
+    const sqLv = S.pointer.down && S.tool === "squeegee" ? Math.max(0.025, S.squeegeeEnergy) : 0;
+    sound.setLoops(Math.min(0.11, scrubLv + foamLv), Math.min(0.12, sqLv), movingSpeed, S.tool === "foam");
+    S.soundEnergy *= 0.75; S.squeegeeEnergy *= 0.72;
+
+    if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 20);
+    updateEffects(dt); render();
+    S.uiTimer += dt;
+    if (S.uiTimer >= 0.07) { S.uiTimer = 0; updateUI(false); updateCoachLive(false); }
+    requestAnimationFrame(frame);
+  }
+
+  function checkMilestones() {
+    const list = [["m25", 0.25, "t25", 6, 1], ["m50", 0.50, "t50", 8, 2], ["m75", 0.75, "t75", 8, 3]];
+    for (const [flag, threshold, tKey, amount, step] of list) {
+      if (!S.milestones[flag] && S.clean >= threshold && !S.completed) {
+        S.milestones[flag] = true; S.times[tKey] = S.elapsed;
+        S.coins += amount; S.runEarned += amount; sound.milestone(step);
+        addFloatText(S.pointer.x || 480, (S.pointer.y || 300) - 28, `+${amount}g`, "#ffe39a", 25);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2, sp = 60 + Math.random() * 120;
+          spawnParticle({ x: S.pointer.x, y: S.pointer.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, gravity: 180, life: 0.6 + Math.random() * 0.25, max: 0.85, size: 4 + Math.random() * 2.5, color: "#f2c15b", type: "coin" });
+        }
+      }
+    }
+  }
+
+  function completeRug() {
+    S.completed = true; endStroke();
+    S.mudSum = 0; S.oilSum = 0;
+    for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; water[i] = 0; foam[i] = 0; }
+    S.waterSum = 0; S.wetness = 0; S.clean = 1; S.visualDirty = true; S.revealSweep = 0;
+    const par = TUNING.PAR_TIME_SEC + S.rugSerial * 1.5;
+    let grade = "C";
+    if (S.elapsed <= par && S.metrics.dryOilSec < 6) grade = "S"; else if (S.elapsed <= par * 1.45) grade = "A"; else if (S.elapsed <= par * 2.1) grade = "B";
+    const tipMult = { S: 1.3, A: 1.18, B: 1.08, C: 1 }[grade];
+    const basePay = 40, alreadyMilestone = 22;
+    const totalPay = Math.round(basePay * tipMult), tail = totalPay - alreadyMilestone;
+    S.coins += tail; S.runEarned += tail; S.lastGrade = grade; S.lastTotalPay = totalPay;
+    S.metrics.deliveries++;
+    S.shake = $("reduceMotionToggle").checked ? 0 : 5;
+    sound.deliver(); addFloatText(480, 200, `+${totalPay}g`, "#ffe08a", 34);
+    for (let i = 0; i < 52; i++) {
+      const x = RX + Math.random() * RW, y = RY + Math.random() * RH, a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+      spawnParticle({ x, y, vx: Math.cos(a) * (40 + Math.random() * 90), vy: Math.sin(a) * (40 + Math.random() * 90), gravity: 70, life: 0.9 + Math.random() * 0.5, max: 1.4, size: 3 + Math.random() * 4, color: ["#f3c65d", "#ffffff", "#9ad3b7", "#e98a62"][i % 4], type: "spark" });
+    }
+    $("gradeStamp").textContent = grade;
+    $("patternUnlock").textContent = `${PATTERNS[S.patternIndex].name} · 已收入图鉴（原型演示）`;
+    $("deliverSummary").textContent = `用时 ${S.elapsed.toFixed(1)}s · 收入 +${totalPay}g · 峰值 ×${S.metrics.maxCombo.toFixed(2)}`;
+    S.bannerDelay = 0.85;
+  }
+
+  function nextRug() { S.rugSerial++; startRug(null); }
+  function getUpgradeCost() { return Math.round(15 * Math.pow(1.18, S.brushLevel)); }
+  function updateUpgradeButton() {
+    const cost = getUpgradeCost();
+    $("upgradeTitle").textContent = `强化刷头 Lv.${S.brushLevel + 1}`;
+    $("upgradeCost").textContent = `+20% 刷洗力 · 花费 ${cost}g`;
+    $("upgradeBrushBtn").classList.toggle("affordable", S.coins >= cost);
+    $("upgradeBrushBtn").classList.toggle("broke", S.coins < cost && S.coins > 0);
+  }
+  function buyBrushUpgrade() {
+    const cost = getUpgradeCost();
+    if (S.coins < cost) { addFloatText(480, 140, `金币不足（差 ${cost - S.coins}g）`, "#ffe5b8", 20); return false; }
+    S.coins -= cost; S.brushLevel++;
+    sound.ensure(); sound.upgrade(); updateUpgradeButton();
+    addFloatText(S.pointer.x || 480, (S.pointer.y || 280) - 40, `刷头功率 Lv${S.brushLevel + 1}！`, "#fff0b8", 24);
+    return true;
+  }
+
+  function updateCoachLive(force = false) {
+    const el = $("coachBubble");
+    let msg = "", cls = "coach-bubble", title = "", text = "";
+    const oilLeft = S.oilSum > S.initOil * 0.05 && S.initOil > 0;
+    const pointerOilDry = !S.completed && S.pointer.down && S.tool === "brush" && oilHpAt(S.pointer.x, S.pointer.y) > 4 && foamAt(S.pointer.x, S.pointer.y) <= 0;
+    if (S.completed) {
+      cls += " soft"; msg = "干干净净！欣赏一下花纹，或按空格洗下一张";
+      title = "交付完成"; text = `本张用时 ${S.elapsed.toFixed(1)} 秒。你会想主动点“下一张”吗？这是最核心的保留信号。`;
+    } else if (pointerOilDry && S.oilContactSec > 0.9) {
+      cls += " warn"; msg = "干刷油渍很慢！按 2 喷泡沫软化，再切回刷子";
+      title = "油渍要先用泡沫"; text = "干刷油渍效率极低。按 2 或点泡沫枪，在琥珀油斑上喷出白沫，再切 1 刷子。";
+    } else if (S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT) {
+      cls += " soft"; msg = "脏东西清完了！按 3 切刮水器，把脏水一条条刮干";
+      title = "刮水收尾最解压"; text = "湿度降到 10% 以下就能交付。顺着同一方向推刮水器，一条干净分界线会出现。";
+    } else if (!S.started && S.elapsed < 12) {
+      msg = "按住并拖动刷子，刷开这块泥印（1 刷 / 2 泡 / 3 刮）";
+      title = "先刷开泥印"; text = "直接在泥斑上画圈或来回扫。前 25% 就会掉金币，攒到 15g 能立刻强化刷头。";
+    } else if (oilLeft && S.tool === "brush" && S.clean < 0.4) {
+      msg = "琥珀色是油渍：按 2 喷泡沫再刷会快得多";
+      title = "发现油渍层"; text = "先试一次干刷油看有多慢，再喷泡沫刷——这个反差是原型要验证的重点。";
+    } else if (S.tool === "squeegee" && S.wetness < 5 && S.clean < 0.85) {
+      cls += " warn"; msg = "地毯已经偏干啦，切回 1 刷子继续清脏污";
+      title = "切回刷子清污渍"; text = "刮水器负责收尾，清泥和油还得靠刷子与泡沫。";
+    } else {
+      msg = S.clean < 0.25 ? "顺着泥印拖动，第一笔就会有干净条纹" : S.clean < 0.75 ? `洁净度 ${(S.clean * 100).toFixed(0)}%，保持连击倍率清得更快` : "快干净了！留意上方湿度条，必要时刮几下水";
+      title = oilLeft ? "分层清洁推进中" : "保持手速与连击";
+      text = oilLeft ? "泥用刷子直接刷，琥珀油斑先喷泡沫再刷，白沫让油渍溶得飞快。" : "连续刷在脏处会把手速连击推到 ×2 以上；刷干净处会断连击。";
+    }
+    if (force || el.dataset.msg !== msg) { el.textContent = msg; el.dataset.msg = msg; }
+    el.className = cls;
+    $("hintTitle").textContent = title; $("hintText").textContent = text;
+    $("layerChips").textContent = (S.mudSum > 5 ? "泥" : "泥✓") + " · " + (S.initOil > 0 ? (S.oilSum > 5 ? "油" : "油✓") : "无油");
+  }
+
+  function updateUI(force) {
+    $("cleanPct").textContent = (S.clean * 100).toFixed(1);
+    $("cleanBar").style.width = `${(S.clean * 100).toFixed(1)}%`;
+    $("waterBar").style.width = `${S.wetness.toFixed(1)}%`;
+    $("waterPct").textContent = `${Math.round(S.wetness)}%`;
+    $("comboValue").textContent = `×${S.comboMult.toFixed(2)}`;
+    $("comboBar").style.width = `${S.heat.toFixed(1)}%`;
+    $("comboBlock").classList.toggle("hot", S.comboMult >= 1.8);
+    $("coinCount").textContent = S.coins;
+    $("timerChip").textContent = `${S.elapsed.toFixed(1)}s`;
+    $("mTime").textContent = fmtTime(S.elapsed);
+    $("mFirstPay").textContent = fmtTime(S.times.t25);
+    $("mHalf").textContent = fmtTime(S.times.t50);
+    $("mPeakCombo").textContent = `×${S.metrics.maxCombo.toFixed(2)}`;
+    $("mDryOil").textContent = fmtTime(S.metrics.dryOilSec);
+    $("mSwitches").textContent = `${S.metrics.switches} 次`;
+    updateUpgradeButton();
+    if (force || Math.floor(S.simTime * 2) % 2 === 0) {
+      $("techInfo").textContent = `遮罩网格 ${GW}×${GH}（${N.toLocaleString()} 格） · FPS ${Math.round(S.fps)} · 刷子 Lv${S.brushLevel + 1}（功率 +${S.brushLevel * 20}%）`;
+    }
+  }
+
+  // ================= 渲染 =================
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = Math.max(1, Math.round(rect.width * dpr)), ch = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  }
+  window.addEventListener("resize", resizeCanvas);
+
+  function compositeOver(r0, g0, b0, a0, r1, g1, b1, a1) {
+    const outA = a1 + a0 * (1 - a1);
+    if (outA < 0.0005) return [0, 0, 0, 0];
+    return [(r1 * a1 + r0 * a0 * (1 - a1)) / outA, (g1 * a1 + g0 * a0 * (1 - a1)) / outA, (b1 * a1 + b0 * a0 * (1 - a1)) / outA, outA];
+  }
+
+  function updateDirtTexture() {
+    if (!S.visualDirty) return;
+    S.visualDirty = false;
+    const d = pixels;
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      const i = y * GW + x, p = i * 4, ma = clamp(mudHp[i] / 100, 0, 1), oa = clamp(oilHp[i] / 100, 0, 1), wa = clamp(water[i] / 85, 0, 1), g = grain[i];
+      let r = 196 * g, gg = 130 * g, b = 34, a = oa * 0.9;
+      if (oa > 0.15) {
+        const left = x > 0 ? clamp(oilHp[i - 1] / 100, 0, 1) : 0, up = y > 0 ? clamp(oilHp[i - GW] / 100, 0, 1) : 0;
+        if (oa - Math.min(left, up) > 0.22) { r = 132; gg = 80; b = 18; a = Math.min(1, oa * 1.02); }
+      }
+      if (ma > 0.005) { const c = compositeOver(r, gg, b, a, 104 * g, 80 * g, 58 * g, ma * 0.97); r = c[0]; gg = c[1]; b = c[2]; a = c[3]; }
+      else if (a < 0.001) { r = 0; gg = 0; b = 0; a = 0; }
+      if (wa > 0.01) { const c = compositeOver(r, gg, b, a, 206, 232, 236, 0.34 * wa); r = c[0]; gg = c[1]; b = c[2]; a = c[3]; }
+      d[p] = clamp(Math.round(r), 0, 255); d[p + 1] = clamp(Math.round(gg), 0, 255); d[p + 2] = clamp(Math.round(b), 0, 255); d[p + 3] = clamp(Math.round(a * 255), 0, 255);
+    }
+    dctx.putImageData(dirtImg, 0, 0);
+  }
+
+  function drawCursor(c) {
+    const p = S.pointer;
+    if (!p.inside && !p.isVirtual) return;
+    c.save(); c.translate(p.x, p.y);
+    if (S.tool === "brush") {
+      c.rotate(-0.22 + (p.down ? Math.sin(S.simTime * 38) * 0.08 : 0));
+      c.fillStyle = "rgba(40,25,10,.2)"; roundRectPath(c, -34, 10, 76, 26, 10); c.fill();
+      c.fillStyle = "#b87948"; roundRectPath(c, -34, -10, 68, 22, 8); c.fill();
+      c.fillStyle = "#e8cf9c"; roundRectPath(c, -32, 9, 64, 10, 3); c.fill();
+      c.fillStyle = "#d7a56f"; roundRectPath(c, -10, -38, 20, 28, 6); c.fill();
+    } else if (S.tool === "foam") {
+      c.rotate(0.2);
+      c.fillStyle = "#6baec4"; roundRectPath(c, -15, -24, 30, 42, 8); c.fill();
+      c.fillStyle = "#f3fbff"; roundRectPath(c, -12, -6, 24, 20, 5); c.fill();
+      c.fillStyle = "#477f93"; c.fillRect(-10, -32, 24, 8);
+      if (p.down) { c.fillStyle = "rgba(240,252,255,.45)"; c.beginPath(); c.arc(0, 26, TUNING.FOAM_RADIUS * 0.85, 0, Math.PI * 2); c.fill(); }
+    } else {
+      c.rotate(p.down ? p.angle + Math.PI / 2 : -0.1);
+      c.fillStyle = "#2d4545"; roundRectPath(c, -TUNING.SQUEEGEE_HALF_LEN, -9, TUNING.SQUEEGEE_HALF_LEN * 2, 18, 5); c.fill();
+      c.fillStyle = "#171f1f"; c.fillRect(-TUNING.SQUEEGEE_HALF_LEN, 7, TUNING.SQUEEGEE_HALF_LEN * 2, 5);
+      c.fillStyle = "#d49a63"; roundRectPath(c, -8, -48, 16, 40, 6); c.fill();
+    }
+    c.restore();
+  }
+
+  function render() {
+    resizeCanvas();
+    ctx.setTransform(canvas.width / TUNING.W, 0, 0, canvas.height / TUNING.H, 0, 0);
+    const bg = ctx.createRadialGradient(480, 250, 60, 480, 300, 640);
+    bg.addColorStop(0, "#d8bc96"); bg.addColorStop(1, "#b79268");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, TUNING.W, TUNING.H);
+    ctx.strokeStyle = "rgba(110,72,35,.09)"; ctx.lineWidth = 2;
+    for (let y = 26; y < TUNING.H; y += 52) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(TUNING.W, y); ctx.stroke(); }
+
+    ctx.save();
+    if (S.shake > 0.1) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
+    ctx.strokeStyle = "#ead9ba"; ctx.lineWidth = 3;
+    for (let y = RY + 6; y < RY + RH - 4; y += 11) {
+      ctx.beginPath(); ctx.moveTo(RX - 2, y); ctx.lineTo(RX - 16, y + 1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(RX + RW + 2, y); ctx.lineTo(RX + RW + 16, y + 1); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(58,36,16,.24)"; roundRectPath(ctx, RX + 3, RY + 11, RW, RH, 14); ctx.fill();
+    ctx.drawImage(patternCanvas, RX, RY, RW, RH);
+    updateDirtTexture();
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(dirtCanvas, RX, RY, RW, RH); ctx.restore();
+
+    ctx.save();
+    let drawnBubbles = 0;
+    for (let i = 0; i < N && drawnBubbles < 240; i += 5) {
+      if (foam[i] <= 0.2) continue;
+      const gx = i % GW, gy = (i / GW) | 0;
+      const x = RX + (gx + 0.5) * CELL + (hash01(i) - 0.5) * 8, y = RY + (gy + 0.5) * CELL + (hash01(i + 9) - 0.5) * 8;
+      const rr = (3 + hash01(i + 3) * 6) * Math.min(1, foam[i] / 2.5);
+      ctx.fillStyle = "rgba(248,253,255,.68)"; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(160,212,228,.55)"; ctx.lineWidth = 1; ctx.stroke();
+      drawnBubbles++;
+    }
+    ctx.restore();
+
+    for (const st of streaks) {
+      const a = st.life / st.max;
+      ctx.strokeStyle = `rgba(255,255,255,${0.42 * a})`; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(st.x - st.ux * st.half, st.y - st.uy * st.half); ctx.lineTo(st.x + st.ux * st.half, st.y + st.uy * st.half); ctx.stroke();
+    }
+    if (!S.started || (S.clean < 0.2 && S.elapsed < 10)) {
+      const pulse = 1 + Math.sin(S.simTime * 4) * 0.12;
+      ctx.strokeStyle = "rgba(255,250,220,.85)"; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.arc(S.hintPos.x, S.hintPos.y, 62 * pulse, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    } else if (!S.completed && S.clean >= 0.92) {
+      // 收尾防找像素：标出残余小污点的大致位置
+      const spots = [];
+      for (let i = 0; i < N && spots.length < 2; i += 4) {
+        if (mudHp[i] + oilHp[i] < 1) continue;
+        const gx = i % GW, gy = (i / GW) | 0;
+        const x = RX + (gx + 0.5) * CELL, y = RY + (gy + 0.5) * CELL;
+        if (spots.every((s) => Math.hypot(s.x - x, s.y - y) > 150)) spots.push({ x, y });
+      }
+      const pulse = 1 + Math.sin(S.simTime * 5) * 0.15;
+      ctx.strokeStyle = "rgba(235,166,52,.95)"; ctx.lineWidth = 3; ctx.setLineDash([7, 6]);
+      for (const sp of spots) { ctx.beginPath(); ctx.arc(sp.x, sp.y, 28 * pulse, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    if (S.revealSweep >= 0 && S.revealSweep < 1.1) {
+      S.revealSweep += 0.025;
+      const x = lerp(RX - 80, RX + RW + 80, S.revealSweep / 1.1);
+      const grad = ctx.createLinearGradient(x - 60, 0, x + 60, 0);
+      grad.addColorStop(0, "rgba(255,255,255,0)"); grad.addColorStop(0.5, "rgba(255,252,225,.38)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = grad; ctx.fillRect(RX, RY, RW, RH);
+    }
+    for (const p of particles) {
+      const a = clamp(p.life / p.max, 0, 1);
+      ctx.globalAlpha = a; ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (p.type === "bubble" || p.type === "foam" ? 1.15 - a * 0.2 : 1), 0, Math.PI * 2); ctx.fill();
+      if (p.type === "bubble" || p.type === "foam") { ctx.strokeStyle = "rgba(150,205,225,.6)"; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+    for (const t of floatTexts) {
+      ctx.globalAlpha = clamp(t.life / t.max, 0, 1);
+      ctx.font = `800 ${t.size}px "Microsoft YaHei", sans-serif`; ctx.textAlign = "center";
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(60,40,20,.55)"; ctx.strokeText(t.text, t.x, t.y);
+      ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+    drawCursor(ctx);
+    ctx.restore();
+  }
+
+  // ================= 输入绑定 =================
+  function eventToLogical(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: clamp(((e.clientX - r.left) / r.width) * TUNING.W, -40, TUNING.W + 40), y: clamp(((e.clientY - r.top) / r.height) * TUNING.H, -40, TUNING.H + 40) };
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault(); sound.ensure();
+    if ($("autoDemoToggle").checked) { $("autoDemoToggle").checked = false; S.pointer.isVirtual = false; endStroke(); }
+    const p = eventToLogical(e);
+    S.pointer.inside = true; S.pointer.isVirtual = false;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    beginStroke(p.x, p.y); updateCoachLive(true);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (S.pointer.isVirtual) return;
+    const p = eventToLogical(e); S.pointer.inside = true;
+    if (S.pointer.down && !S.completed) feedMoveTo(p.x, p.y);
+    else { S.pointer.x = p.x; S.pointer.y = p.y; }
+  });
+  function pointerUp(e) {
+    endStroke();
+    try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch {}
+  }
+  canvas.addEventListener("pointerup", pointerUp);
+  canvas.addEventListener("pointercancel", pointerUp);
+  canvas.addEventListener("pointerleave", () => { if (!S.pointer.down) S.pointer.inside = false; });
+
+  document.querySelectorAll(".tool-card[data-tool]").forEach((btn) => btn.addEventListener("click", () => { sound.ensure(); selectTool(btn.dataset.tool, true); }));
+  $("upgradeBrushBtn").addEventListener("click", buyBrushUpgrade);
+  $("newRugBtn").addEventListener("click", () => { S.rugSerial++; startRug(null); });
+  $("nextRugBtn").addEventListener("click", nextRug);
+  $("muteBtn").addEventListener("click", () => {
+    sound.muted = !sound.muted;
+    if (sound.muted && sound.ctx) sound.setLoops(0, 0, 0, false);
+    $("muteBtn").textContent = sound.muted ? "🔇 已静音" : "🔊 音效开";
+    if (!sound.muted) sound.ensure();
+  });
+  $("autoDemoToggle").addEventListener("change", (e) => {
+    endStroke(); S.pointer.isVirtual = e.target.checked;
+    if (e.target.checked) { sound.ensure(); S.auto.x = S.pointer.x; S.auto.y = S.pointer.y; S.auto.mode = "scrub"; S.auto.waitNext = 0; }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.repeat) return; // 防止长按空格连跳下一张
+    if (e.key === "1") selectTool("brush", true);
+    else if (e.key === "2") selectTool("foam", true);
+    else if (e.key === "3") selectTool("squeegee", true);
+    else if (e.key === "r" || e.key === "R") { S.rugSerial++; startRug(null); }
+    else if ((e.key === " " || e.key === "Enter") && S.completed && S.bannerShown) { e.preventDefault(); nextRug(); }
+  });
+
+  window.__RUG__ = {
+    tuning: TUNING,
+    snapshot() {
+      return {
+        tool: S.tool, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel,
+        elapsed: S.elapsed, started: S.started, completed: S.completed, bannerShown: S.bannerShown,
+        milestones: { ...S.times }, switches: S.metrics.switches, dryOilSec: S.metrics.dryOilSec,
+        maxCombo: S.metrics.maxCombo, oilRemaining: S.oilSum, mudRemaining: S.mudSum,
+        oilRatio: S.initOil / S.initDirt, deliveries: S.metrics.deliveries, rugSerial: S.rugSerial, fps: S.fps
+      };
+    },
+    samplePoints(kind = "dirt", count = 30) {
+      const pts = [], step = Math.max(1, Math.floor(N / 1400));
+      for (let i = (Math.floor(S.simTime * 13) % step); i < N && pts.length < count * 4; i += step) {
+        const ok = kind === "water" ? water[i] > 10 : kind === "oil" ? oilHp[i] > 5 : kind === "mud" ? mudHp[i] > 5 : (mudHp[i] > 5 || oilHp[i] > 5);
+        if (ok) { const gx = i % GW, gy = (i / GW) | 0; pts.push({ x: RX + (gx + 0.5) * CELL, y: RY + (gy + 0.5) * CELL }); }
+      }
+      const out = [];
+      for (let k = 0; k < count && pts.length; k++) out.push(pts[Math.floor((k / count) * pts.length)]);
+      return out;
+    },
+    firstOilPoint() { const pts = this.samplePoints("oil", 50); return pts.length ? pts[Math.floor(pts.length / 2)] : null; },
+    bestOilPatches(count = 4) {
+      const candidates = [];
+      for (let gy = 6; gy < GH - 6; gy += 5) for (let gx = 6; gx < GW - 6; gx += 5) {
+        const i = gy * GW + gx;
+        if (oilHp[i] < 5) continue;
+        const wx = RX + (gx + 0.5) * CELL, wy = RY + (gy + 0.5) * CELL;
+        let sum = 0;
+        for (let yy = Math.max(0, gy - 16); yy < Math.min(GH, gy + 16); yy++) for (let xx = Math.max(0, gx - 16); xx < Math.min(GW, gx + 16); xx++) sum += oilHp[yy * GW + xx];
+        candidates.push({ x: wx, y: wy, sum });
+      }
+      candidates.sort((a, b) => b.sum - a.sum);
+      const picked = [];
+      for (const c of candidates) {
+        if (picked.every((p) => Math.hypot(p.x - c.x, p.y - c.y) > 175)) picked.push(c);
+        if (picked.length >= count) break;
+      }
+      return picked;
+    },
+    oilHpAround(x, y, r = 65) {
+      let sum = 0;
+      const b = localCellBounds(x, y, r), r2 = r * r;
+      for (let gy = b.y0; gy <= b.y1; gy++) for (let gx = b.x0; gx <= b.x1; gx++) {
+        const dx = RX + (gx + 0.5) * CELL - x, dy = RY + (gy + 0.5) * CELL - y;
+        if (dx * dx + dy * dy <= r2) sum += oilHp[gy * GW + gx];
+      }
+      return sum;
+    }
+  };
+
+  startRug(0);
+  requestAnimationFrame(frame);
+})();

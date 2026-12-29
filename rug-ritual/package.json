@@ -1,0 +1,10 @@
+{
+  "name": "rug-ritual-p0-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "《净毯事务所》P0 洗地毯手感验证原型（纯静态 Canvas + Web Audio）",
+  "scripts": {
+    "dev": "node server.mjs"
+  }
+}
