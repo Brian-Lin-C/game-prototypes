@@ -57,17 +57,17 @@
   const PATTERN_CATALOG = [
     { id: "classic_1", name: "经典波斯菱格毯", series: "经典织物", pool: 0, drawIndex: 3, oilWeight: 0, crustCount: 5, stars: "★☆☆", areaM2: 12, rarity: "常规" },
     { id: "classic_2", name: "柿柿如意传统花毯", series: "经典织物", pool: 0, drawIndex: 1, oilWeight: 0.16, crustCount: 9, stars: "★★☆", areaM2: 12, rarity: "常规" },
-    { id: "panda_1", name: "把图给我·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_1.png", oilWeight: 0.2, crustCount: 11, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
-    { id: "panda_2", name: "答对了·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_2.png", oilWeight: 0.22, crustCount: 12, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
-    { id: "panda_3", name: "只有龙图·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_3.png", oilWeight: 0.22, crustCount: 12, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
-    { id: "nailong_1", name: "傲娇抱臂·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_1.png", oilWeight: 0.24, crustCount: 14, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" },
-    { id: "nailong_2", name: "让我想想·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_2.png", oilWeight: 0.25, crustCount: 15, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" },
-    { id: "nailong_3", name: "指指点点·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_3.png", oilWeight: 0.26, crustCount: 15, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" }
+    { id: "panda_1", name: "把图给我·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_1.jpg", oilWeight: 0.2, crustCount: 11, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
+    { id: "panda_2", name: "答对了·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_2.jpg", oilWeight: 0.22, crustCount: 12, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
+    { id: "panda_3", name: "只有龙图·熊猫头毯", series: "熊猫头梗图", pool: 1, src: "./assets/rugs/panda_3.jpg", oilWeight: 0.22, crustCount: 12, stars: "★★☆", areaM2: 16, rarity: "梗图·稀有" },
+    { id: "nailong_1", name: "傲娇抱臂·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_1.jpg", oilWeight: 0.24, crustCount: 14, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" },
+    { id: "nailong_2", name: "让我想想·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_2.jpg", oilWeight: 0.25, crustCount: 15, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" },
+    { id: "nailong_3", name: "指指点点·奶龙毯", series: "奶龙梗图", pool: 2, src: "./assets/rugs/nailong_3.jpg", oilWeight: 0.26, crustCount: 15, stars: "★★★", areaM2: 20, rarity: "梗图·典藏" }
   ];
   const imageCache = {};
-  function preloadPatternImages() {
+  function preloadPool(tier) {
     for (const item of PATTERN_CATALOG) {
-      if (!item.src || imageCache[item.src]) continue;
+      if (item.pool !== tier || !item.src || imageCache[item.src]) continue;
       const img = new Image();
       img.onload = () => { imageCache[item.src] = img; if (S.patternSpec && S.patternSpec.src === item.src) drawCurrentPattern(S.patternSpec); };
       img.src = item.src;
@@ -101,7 +101,7 @@
     metrics: { dryOilSec: 0, switches: 0, maxCombo: 1, deliveries: 0 },
     hintPos: { x: RX + RW * 0.5, y: RY + RH * 0.5 },
     pointer: { x: 480, y: 300, tx: 480, ty: 300, bladeAngle: 0, px: 480, py: 300, down: false, mouseScrub: false, spaceScrub: false, inside: false, totalDist: 0, nextStamp: 0, idleTimer: 0, angle: 0, isVirtual: false },
-    visualDirty: true, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
+    visualDirty: true, texFull: true, texBox: null, lastTexDrawAt: 0, evapVisualTimer: 0, evapPending: false, evapTimer: 0, uiTimer: 0, simTime: 0, shake: 0, revealSweep: -1,
     soundEnergy: 0, squeegeeEnergy: 0, oilContactSec: 0, crustContactSec: 0, fps: 60,
     guideTimer: 0, guideLevel: "tutorial", guide: { mode: "softStart", tool: "brush", x: 480, y: 300, r: 72, anchorBaseDirt: 0, progress: 0, cycles: 0, anchorId: 0, label: "", short: "" },
     opMode: "toggle",
@@ -260,6 +260,8 @@
     c.restore();
   }
 
+  function preloadForSpec(spec) { if (spec && spec.pool > 0) preloadPool(spec.pool); }
+
   function chooseNextPattern() {
     let pool = S.unlockedTier;
     if (S.forcePoolNext !== null) { pool = S.forcePoolNext; S.forcePoolNext = null; }
@@ -283,6 +285,7 @@
     else if (patternRef === 0) spec = PATTERN_CATALOG[0];
     else spec = chooseNextPattern();
     S.patternSpec = spec;
+    preloadForSpec(spec);
     S.lastPatternId = spec.id;
     S.patternIndex = PATTERN_CATALOG.indexOf(spec);
     const seed = 9301 + (S.rugSerial + S.completedCount * 7) * 7919 + S.patternIndex * 131;
@@ -361,7 +364,7 @@
     S.guide.mode = S.guideLevel === "minimal" ? "free" : "softStart"; S.guide.tool = "brush"; S.guide.cycles = 0; S.guide.anchorId = 0; S.guide.progress = 0; S.guideTimer = 0;
     S.auto.mode = "scrub"; S.auto.oilPhase = ""; S.auto.angle = 0; S.auto.phaseTimer = 0; S.auto.rowY = 64; S.auto.dir = 1; S.auto.waitNext = 0; S.auto.target = null;
     S.auto.x = S.hintPos.x; S.auto.y = S.hintPos.y;
-    S.visualDirty = true;
+    markFullTex();
     drawCurrentPattern(spec);
     $("rugTitleChip").textContent = `盲毯已密封 · 难度 ${spec.stars}`;
     $("deliverBanner").classList.add("hidden"); $("coachBubble").classList.remove("hidden");
@@ -380,6 +383,17 @@
   }
 
   // ================= 清洁逻辑 =================
+  function markTexBounds(b, pad = 2) {
+    const x0 = Math.max(0, b.x0 - pad), y0 = Math.max(0, b.y0 - pad), x1 = Math.min(GW - 1, b.x1 + pad), y1 = Math.min(GH - 1, b.y1 + pad);
+    if (!S.texBox) S.texBox = { x0, y0, x1, y1 };
+    else {
+      S.texBox.x0 = Math.min(S.texBox.x0, x0); S.texBox.y0 = Math.min(S.texBox.y0, y0);
+      S.texBox.x1 = Math.max(S.texBox.x1, x1); S.texBox.y1 = Math.max(S.texBox.y1, y1);
+    }
+    S.visualDirty = true;
+  }
+  function markFullTex() { S.visualDirty = true; S.texFull = true; S.texBox = null; }
+
   function localCellBounds(cx, cy, r) {
     return {
       x0: clamp(Math.floor((cx - RX - r) / CELL), 0, GW - 1), x1: clamp(Math.floor((cx - RX + r) / CELL), 0, GW - 1),
@@ -417,7 +431,7 @@
       }
     }
     if (removedTotal > 0.001) {
-      S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
+      S.started = true; markTexBounds(b, 2); S.lastWorkAt = S.simTime;
       S.soundEnergy = Math.min(0.2, S.soundEnergy + removedTotal * 0.0007);
       S.heat = Math.min(100, S.heat + (14 + Math.min(36, removedTotal * 0.02)) * dt * 2.2);
       S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
@@ -449,7 +463,7 @@
       }
     }
     if (changed) {
-      S.started = true; S.visualDirty = true; S.lastWorkAt = S.simTime;
+      S.started = true; markTexBounds(b, 2); S.lastWorkAt = S.simTime;
       S.heat = Math.min(100, S.heat + 5 * dt);
       S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
       if (Math.random() < dt * 10) sound.pop();
@@ -480,7 +494,8 @@
       }
     }
     if (removed > 0.01) {
-      S.visualDirty = true; S.started = true; S.lastWorkAt = S.simTime;
+      markTexBounds(b, 2);
+      S.started = true; S.lastWorkAt = S.simTime;
       S.squeegeeEnergy = Math.min(0.15, S.squeegeeEnergy + removed * 0.0004);
       S.heat = Math.min(100, S.heat + Math.min(14, removed * 0.03) * dt * 2);
       S.comboMult = 1 + TUNING.COMBO_MAX_MULT_BONUS * (S.heat / 100);
@@ -590,7 +605,8 @@
   }
 
   // ================= 主循环 =================
-  let lastFrame = performance.now();
+  const FIXED_DT = 1 / 60;
+  let simAcc = 0, lastRenderAt = 0, lastFrame = performance.now();
   function simulateStep(dt, silent = false) {
     S.simTime += dt;
 
@@ -609,7 +625,10 @@
         if (foam[i] > 0) foam[i] = Math.max(0, foam[i] - step);
         if (water[i] > 0) { const nw = Math.max(0, water[i] - TUNING.EVAP_PER_SEC * step); S.waterSum -= water[i] - nw; water[i] = nw; wChanged = true; }
       }
-      if (wChanged) S.visualDirty = true;
+      if (wChanged) {
+        S.evapVisualTimer += step; S.evapPending = true;
+        if (S.evapVisualTimer >= 0.5) { S.evapVisualTimer = 0; S.evapPending = false; markFullTex(); }
+      }
     }
 
     if (S.mudSum < 0) S.mudSum = 0;
@@ -618,7 +637,7 @@
     let clean = clamp(1 - (S.mudSum + S.oilSum + S.crustSum) / S.initDirt, 0, 1);
     if (clean >= TUNING.COMPLETE_DIRT_RATIO && !S.completed) {
       S.mudSum = 0; S.oilSum = 0; S.crustSum = 0; for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; crustHp[i] = 0; }
-      clean = 1; S.visualDirty = true;
+      clean = 1; markFullTex();
     }
     S.clean = clean;
     S.wetness = clamp(((S.waterSum / N) / TUNING.WATER_AVG_FULL_PCT) * 100, 0, 100);
@@ -653,11 +672,11 @@
   }
 
   function frame(now) {
-    const rawDt = (now - lastFrame) / 1000; lastFrame = now;
-    const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
-    S.fps = lerp(S.fps, 1 / Math.max(0.001, rawDt || 0.016), 0.06);
-    simulateStep(dt, false);
-    render();
+    const rawDt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000)); lastFrame = now;
+    simAcc = Math.min(0.12, simAcc + rawDt);
+    while (simAcc >= FIXED_DT) { simulateStep(FIXED_DT, false); simAcc -= FIXED_DT; }
+    // 高刷屏限到约 60Hz 绘制，避免 120/144Hz 白烧 GPU 与 CPU
+    if (now - lastRenderAt >= 14.5) { render(); lastRenderAt = now; }
     requestAnimationFrame(frame);
   }
 
@@ -682,7 +701,7 @@
     S.completed = true; endStroke();
     S.mudSum = 0; S.oilSum = 0; S.crustSum = 0;
     for (let i = 0; i < N; i++) { mudHp[i] = 0; oilHp[i] = 0; crustHp[i] = 0; water[i] = 0; foam[i] = 0; }
-    S.waterSum = 0; S.wetness = 0; S.clean = 1; S.visualDirty = true; S.revealSweep = 0;
+    S.waterSum = 0; S.wetness = 0; S.clean = 1; markFullTex(); S.revealSweep = 0;
     const par = TUNING.PAR_TIME_SEC + S.rugSerial * 1.5;
     let grade = "C";
     if (S.elapsed <= par && S.metrics.dryOilSec < 5) grade = "S"; else if (S.elapsed <= par * 1.45) grade = "A"; else if (S.elapsed <= par * 2.1) grade = "B";
@@ -696,6 +715,7 @@
     S.unlockedTier = Math.max(S.unlockedTier, ms.unlockedPoolMax);
     S.lastUnlockText = null;
     if (S.unlockedTier > prevTier) {
+      preloadPool(S.unlockedTier);
       S.forcePoolNext = S.unlockedTier;
       S.lastUnlockText = S.unlockedTier === 1 ? "宏毯工程突破！解锁「熊猫头梗图毯」池，下一单优先送来熊猫盲毯！" : "宏毯工程再突破！解锁「奶龙梗图毯」池，下一单优先送来奶龙盲毯！";
       sound.milestone(4);
@@ -963,24 +983,35 @@
     $("layerChips").textContent = (S.mudSum > 5 ? "泥" : "泥✓") + "·" + (S.initCrust > 0 ? (S.crustSum > 5 ? "痂" : "痂✓") : "无痂") + "·" + (S.initOil > 0 ? (S.oilSum > 5 ? "油" : "油✓") : "无油");
   }
 
+  const uiCache = new Map();
+  function setTextFast(id, val) {
+    const s = String(val);
+    if (uiCache.get(id) !== s) { uiCache.set(id, s); $(id).textContent = s; }
+  }
+  function setBarFast(id, pct) {
+    const s = pct.toFixed(1) + "%";
+    if (uiCache.get("bar:" + id) !== s) { uiCache.set("bar:" + id, s); $(id).style.width = s; }
+  }
+
   function updateUI(force) {
-    $("coachBubble").classList.toggle("hidden", !!(S.completed && S.bannerShown));
-    $("cleanPct").textContent = (S.clean * 100).toFixed(1);
-    $("cleanBar").style.width = `${(S.clean * 100).toFixed(1)}%`;
-    $("waterBar").style.width = `${S.wetness.toFixed(1)}%`;
-    $("waterPct").textContent = `${Math.round(S.wetness)}%`;
-    $("comboValue").textContent = `×${S.comboMult.toFixed(2)}`;
-    $("comboBar").style.width = `${S.heat.toFixed(1)}%`;
-    $("comboBlock").classList.toggle("hot", S.comboMult >= 1.8);
-    $("coinCount").textContent = S.coins;
-    $("timerChip").textContent = `${S.elapsed.toFixed(1)}s / S线${(TUNING.PAR_TIME_SEC + S.rugSerial * 1.5).toFixed(0)}s`;
+    const coachHidden = !!(S.completed && S.bannerShown);
+    if (uiCache.get("coachHidden") !== coachHidden) { uiCache.set("coachHidden", coachHidden); $("coachBubble").classList.toggle("hidden", coachHidden); }
+    setTextFast("cleanPct", (S.clean * 100).toFixed(1));
+    setBarFast("cleanBar", S.clean * 100);
+    setBarFast("waterBar", S.wetness);
     $("waterBar").classList.toggle("wet-alert", !S.completed && S.clean >= 0.995 && S.wetness > TUNING.COMPLETE_WETNESS_PCT);
-    $("mTime").textContent = fmtTime(S.elapsed);
-    $("mFirstPay").textContent = fmtTime(S.times.t10);
-    $("mHalf").textContent = fmtTime(S.times.t50);
-    $("mPeakCombo").textContent = `×${S.metrics.maxCombo.toFixed(2)}`;
-    $("mDryOil").textContent = fmtTime(S.metrics.dryOilSec);
-    $("mSwitches").textContent = `${S.metrics.switches} 次`;
+    setTextFast("waterPct", `${Math.round(S.wetness)}%`);
+    setTextFast("comboValue", `×${S.comboMult.toFixed(2)}`);
+    setBarFast("comboBar", S.heat);
+    $("comboBlock").classList.toggle("hot", S.comboMult >= 1.8);
+    setTextFast("coinCount", S.coins);
+    setTextFast("timerChip", `${S.elapsed.toFixed(1)}s / S线${(TUNING.PAR_TIME_SEC + S.rugSerial * 1.5).toFixed(0)}s`);
+    setTextFast("mTime", fmtTime(S.elapsed));
+    setTextFast("mFirstPay", fmtTime(S.times.t10));
+    setTextFast("mHalf", fmtTime(S.times.t50));
+    setTextFast("mPeakCombo", `×${S.metrics.maxCombo.toFixed(2)}`);
+    setTextFast("mDryOil", fmtTime(S.metrics.dryOilSec));
+    setTextFast("mSwitches", `${S.metrics.switches} 次`);
     updateUpgradeButton();
     updateProjectUI();
     if (force || Math.floor(S.simTime * 2) % 2 === 0) {
@@ -995,44 +1026,75 @@
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   }
   window.addEventListener("resize", resizeCanvas);
+  const deskCanvas = document.createElement("canvas");
+  deskCanvas.width = TUNING.W; deskCanvas.height = TUNING.H;
+  (function buildDesk() {
+    const dc = deskCanvas.getContext("2d");
+    const bg = dc.createRadialGradient(480, 250, 60, 480, 300, 640);
+    bg.addColorStop(0, "#d8bc96"); bg.addColorStop(1, "#b79268");
+    dc.fillStyle = bg; dc.fillRect(0, 0, TUNING.W, TUNING.H);
+    dc.strokeStyle = "rgba(110,72,35,.09)"; dc.lineWidth = 2;
+    for (let y = 26; y < TUNING.H; y += 52) { dc.beginPath(); dc.moveTo(0, y); dc.lineTo(TUNING.W, y); dc.stroke(); }
+    dc.strokeStyle = "#ead9ba"; dc.lineWidth = 3;
+    for (let y = RY + 6; y < RY + RH - 4; y += 11) {
+      dc.beginPath(); dc.moveTo(RX - 2, y); dc.lineTo(RX - 16, y + 1); dc.stroke();
+      dc.beginPath(); dc.moveTo(RX + RW + 2, y); dc.lineTo(RX + RW + 16, y + 1); dc.stroke();
+    }
+    dc.fillStyle = "rgba(58,36,16,.24)"; roundRectPath(dc, RX + 3, RY + 11, RW, RH, 14); dc.fill();
+  })();
+  if (window.ResizeObserver) { try { new ResizeObserver(() => resizeCanvas()).observe(canvas); } catch {} }
 
-  function compositeOver(r0, g0, b0, a0, r1, g1, b1, a1) {
-    const outA = a1 + a0 * (1 - a1);
-    if (outA < 0.0005) return [0, 0, 0, 0];
-    return [(r1 * a1 + r0 * a0 * (1 - a1)) / outA, (g1 * a1 + g0 * a0 * (1 - a1)) / outA, (b1 * a1 + b0 * a0 * (1 - a1)) / outA, outA];
+  const mixBuf = new Float32Array(4);
+  function overColor(r, g, b, a) {
+    const outA = a + mixBuf[3] * (1 - a);
+    if (outA < 0.0001) { mixBuf[0] = 0; mixBuf[1] = 0; mixBuf[2] = 0; mixBuf[3] = 0; return; }
+    mixBuf[0] = (r * a + mixBuf[0] * mixBuf[3] * (1 - a)) / outA;
+    mixBuf[1] = (g * a + mixBuf[1] * mixBuf[3] * (1 - a)) / outA;
+    mixBuf[2] = (b * a + mixBuf[2] * mixBuf[3] * (1 - a)) / outA;
+    mixBuf[3] = outA;
   }
 
   function updateDirtTexture() {
     if (!S.visualDirty) return;
-    S.visualDirty = false;
+    const nowMs = performance.now();
+    // 活跃清洗时纹理重绘限到约 30Hz；首次/完成/强刷立即全量更新
+    if (!S.texFull && nowMs - S.lastTexDrawAt < 32) return;
+    S.lastTexDrawAt = nowMs;
+    const full = S.texFull || !S.texBox;
+    const bx = full ? { x0: 0, y0: 0, x1: GW - 1, y1: GH - 1 } : S.texBox;
+    const x0 = clamp(bx.x0, 0, GW - 1), y0 = clamp(bx.y0, 0, GH - 1), x1 = clamp(bx.x1, 0, GW - 1), y1 = clamp(bx.y1, 0, GH - 1);
+    S.visualDirty = false; S.texFull = false; S.texBox = null;
     const d = pixels;
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-      const i = y * GW + x, p = i * 4, ma = mudHp[i] >= 40 ? 1 : mudHp[i] / 40, oa = clamp(oilHp[i] / 70, 0, 1), ca = clamp(crustHp[i] / 95, 0, 1), wa = clamp(water[i] / 100, 0, 1), g = grain[i];
-      let r = 202 * g, gg = 138 * g, b = 36, a = oa * 0.98;
-      if (oa > 0.15) {
-        const left = x > 0 ? clamp(oilHp[i - 1] / 100, 0, 1) : 0, up = y > 0 ? clamp(oilHp[i - GW] / 100, 0, 1) : 0;
-        if (oa - Math.min(left, up) > 0.22) { r = 132; gg = 80; b = 18; a = Math.min(1, oa * 1.02); }
+    let countPix = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * GW + x, p = i * 4, ma = mudHp[i] >= 40 ? 1 : mudHp[i] / 40, oa = clamp(oilHp[i] / 70, 0, 1), ca = clamp(crustHp[i] / 95, 0, 1), wa = clamp(water[i] / 100, 0, 1), gr = grain[i];
+      mixBuf[0] = 0; mixBuf[1] = 0; mixBuf[2] = 0; mixBuf[3] = 0;
+      if (oa > 0.005) {
+        let r = 202 * gr, gg = 138 * gr, b = 36, a = oa * 0.98;
+        if (oa > 0.15) {
+          const left = x > 0 ? clamp(oilHp[i - 1] / 120, 0, 1) : 0, up = y > 0 ? clamp(oilHp[i - GW] / 120, 0, 1) : 0;
+          if (oa - Math.min(left, up) > 0.22) { r = 132; gg = 80; b = 18; a = Math.min(1, oa); }
+        }
+        overColor(r, gg, b, a);
       }
-      if (ma > 0.005) { const c = compositeOver(r, gg, b, a, 98 * g, 84 * g, 68 * g, ma); r = c[0]; gg = c[1]; b = c[2]; a = c[3]; }
-      else if (a < 0.001) { r = 0; gg = 0; b = 0; a = 0; }
+      if (ma > 0.005) overColor(98 * gr, 84 * gr, 68 * gr, ma);
       if (ca > 0.005) {
-        const crack = grain[i] > 1.05 ? 1.18 : 0.9;
-        const cc = compositeOver(r, gg, b, a, 70 * g * crack, 47 * g * crack, 31 * g * crack, ca * 0.94);
-        r = cc[0]; gg = cc[1]; b = cc[2]; a = cc[3];
+        const crack = gr > 1.05 ? 1.18 : 0.9;
+        overColor(70 * gr * crack, 47 * gr * crack, 31 * gr * crack, ca * 0.94);
       }
       if (wa > 0.03) {
-        // 湿纤维冷蓝加深（不是浅白雾），并描出清晰青色水边
-        const wetStrength = clamp(wa / 0.65, 0, 1);
-        const wc = compositeOver(r, gg, b, a, 92, 192, 220, 0.30 * wetStrength);
-        r = wc[0]; gg = wc[1]; b = wc[2]; a = wc[3];
+        overColor(92, 192, 220, 0.30 * clamp(wa / 0.65, 0, 1));
         const x2 = Math.max(0, x - 2), y2 = Math.max(0, y - 2);
         const wl = water[y * GW + x2] / 100, wu = water[y2 * GW + x] / 100;
         const rim = Math.max(0, wa - 0.055) * (wl < 0.06 || wu < 0.06 ? 1.2 : 0.35);
-        if (rim > 0.03) { const ec = compositeOver(r, gg, b, a, 66, 180, 216, Math.min(0.42, rim)); r = ec[0]; gg = ec[1]; b = ec[2]; a = ec[3]; }
+        if (rim > 0.03) overColor(66, 180, 216, Math.min(0.42, rim));
       }
-      d[p] = clamp(Math.round(r), 0, 255); d[p + 1] = clamp(Math.round(gg), 0, 255); d[p + 2] = clamp(Math.round(b), 0, 255); d[p + 3] = clamp(Math.round(a * 255), 0, 255);
+      if (mixBuf[3] < 0.0005) { d[p] = 0; d[p + 1] = 0; d[p + 2] = 0; d[p + 3] = 0; }
+      else { d[p] = Math.round(mixBuf[0]); d[p + 1] = Math.round(mixBuf[1]); d[p + 2] = Math.round(mixBuf[2]); d[p + 3] = Math.round(mixBuf[3] * 255); }
+      countPix++;
     }
-    dctx.putImageData(dirtImg, 0, 0);
+    S.lastTexPixels = countPix;
+    dctx.putImageData(dirtImg, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
   }
 
   function drawCursor(c) {
@@ -1068,22 +1130,10 @@
   }
 
   function render() {
-    resizeCanvas();
     ctx.setTransform(canvas.width / TUNING.W, 0, 0, canvas.height / TUNING.H, 0, 0);
-    const bg = ctx.createRadialGradient(480, 250, 60, 480, 300, 640);
-    bg.addColorStop(0, "#d8bc96"); bg.addColorStop(1, "#b79268");
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, TUNING.W, TUNING.H);
-    ctx.strokeStyle = "rgba(110,72,35,.09)"; ctx.lineWidth = 2;
-    for (let y = 26; y < TUNING.H; y += 52) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(TUNING.W, y); ctx.stroke(); }
-
+    ctx.drawImage(deskCanvas, 0, 0, TUNING.W, TUNING.H);
     ctx.save();
     if (S.shake > 0.1) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
-    ctx.strokeStyle = "#ead9ba"; ctx.lineWidth = 3;
-    for (let y = RY + 6; y < RY + RH - 4; y += 11) {
-      ctx.beginPath(); ctx.moveTo(RX - 2, y); ctx.lineTo(RX - 16, y + 1); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(RX + RW + 2, y); ctx.lineTo(RX + RW + 16, y + 1); ctx.stroke();
-    }
-    ctx.fillStyle = "rgba(58,36,16,.24)"; roundRectPath(ctx, RX + 3, RY + 11, RW, RH, 14); ctx.fill();
     ctx.drawImage(patternCanvas, RX, RY, RW, RH);
     updateDirtTexture();
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(dirtCanvas, RX, RY, RW, RH); ctx.restore();
@@ -1308,6 +1358,18 @@
 
   window.__RUG__ = {
     tuning: TUNING,
+    profileRender(frames = 40, partial = true) {
+      const t0 = performance.now();
+      let pix = 0;
+      for (let i = 0; i < frames; i++) {
+        if (partial) markTexBounds(localCellBounds(S.pointer.x || 480, S.pointer.y || 300, 58), 2);
+        else markFullTex();
+        S.lastTexDrawAt = 0;
+        render();
+        pix += S.lastTexPixels || 0;
+      }
+      return { avgRenderMs: Number(((performance.now() - t0) / frames).toFixed(3)), avgTexPixelsPerRender: Math.round(pix / frames) };
+    },
     advanceSimulation(seconds, doRender = true) {
       const exact = Math.max(0, seconds * 60 + (S._simCarry || 0));
       const steps = Math.min(12000, Math.floor(exact));
@@ -1389,8 +1451,10 @@
 
   updateToolStrip();
   updateGuidance();
-  preloadPatternImages();
   startRug(PATTERN_CATALOG[0]);
+  // 梗图空闲预热：不抢占首屏加载，且玩家刷完前两张前已就绪
+  setTimeout(() => preloadPool(1), 5000);
+  setTimeout(() => preloadPool(2), 9000);
   updateOpModeUI();
   updateGuidance();
   updateGuideUI();

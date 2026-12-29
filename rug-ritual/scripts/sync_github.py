@@ -19,6 +19,7 @@ REPO = "game-prototypes"
 REMOTE_DIR = "rug-ritual"
 API = f"https://api.github.com/repos/{OWNER}/{REPO}"
 MESSAGE = sys.argv[1] if len(sys.argv) > 1 else "chore: 更新净毯事务所原型"
+DELETE_PATHS = [f"{REMOTE_DIR}/assets/rugs/{n}.png" for n in ("panda_1","panda_2","panda_3","nailong_1","nailong_2","nailong_3")]
 
 FILES = ["index.html", "style.css", "game.js", "package.json", "server.mjs", "BRIEF.md", "README.md", ".gitignore", "scripts/sync_github.py"]
 
@@ -70,7 +71,8 @@ def main():
         parent = api("GET", f"{API}/git/commits/{parent_sha}")
         tree = api("POST", f"{API}/git/trees", {
             "base_tree": parent["tree"]["sha"],
-            "tree": [{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in blob_shas.items()]
+            "tree": ([{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in blob_shas.items()]
+                     + [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in DELETE_PATHS])
         })
         commit = api("POST", f"{API}/git/commits", {"message": MESSAGE, "tree": tree["sha"], "parents": [parent_sha]})
         try:
