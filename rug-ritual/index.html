@@ -75,25 +75,43 @@
             <span class="keycap">1</span>
             <span class="tool-icon brush-icon" aria-hidden="true"></span>
             <span class="tool-copy"><strong>硬毛刷</strong><small>刷软泥主力 · 硬痂先泡更快</small></span>
-          </button>
+          <span class="rec-badge">推荐</span></button>
           <button class="tool-card" data-tool="foam" type="button">
             <span class="keycap">2</span>
             <span class="tool-icon foam-icon" aria-hidden="true"></span>
             <span class="tool-copy"><strong>泡沫枪</strong><small>溶油＋浸软硬痂 · 留泡 6s</small></span>
-          </button>
+          <span class="rec-badge">推荐</span></button>
           <button class="tool-card" data-tool="squeegee" type="button">
             <span class="keycap">3</span>
             <span class="tool-icon squeegee-icon" aria-hidden="true"></span>
-            <span class="tool-copy"><strong>刮水器</strong><small>专刮蓝青湿区 · 低湿交付</small></span>
-          </button>
+            <span class="tool-copy"><strong>刮水器</strong><small>对准浅青湿区 · 低湿交付</small></span>
+          <span class="rec-badge">推荐</span></button>
           <button id="upgradeBrushBtn" class="tool-card upgrade-card" type="button" title="把分段金币立刻转化为刷洗效率">
             <span class="upgrade-badge">↑</span>
             <span class="tool-copy"><strong id="upgradeTitle">强化刷头 +20%</strong><small id="upgradeCost">花费 15g · 本局有效</small></span>
           </button>
         </div>
+
+        <div class="tool-guide-strip" aria-live="polite">
+          <div class="tg-tool"><span class="tg-label">当前工具</span><strong id="tgToolName">硬毛刷</strong></div>
+          <div class="tg-item"><span class="tg-label">什么时候用</span><p id="tgWhen">刷普通棕色软泥；泡软后的油斑与硬痂</p></div>
+          <div class="tg-item"><span class="tg-label">什么时候别用</span><p id="tgAvoid">别用它干刷油斑或深色硬痂</p></div>
+          <div class="tg-item tg-next"><span class="tg-label">下一步建议</span><p id="tgNext">哪里脏刷哪里</p></div>
+        </div>
       </section>
 
       <aside class="side-panel" aria-label="原型观测数据">
+        <section class="panel-card cheat-card">
+          <div class="panel-head">
+            <h3>颜色与工具小抄</h3>
+            <label class="toggle-line"><input id="calloutToggle" type="checkbox" checked /> 地面标签</label>
+          </div>
+          <div class="cheat-row"><span class="swatch sw-mud"></span><span><b>棕色软泥</b> → 硬毛刷直接刷</span></div>
+          <div class="cheat-row"><span class="swatch sw-oil"></span><span><b>琥珀油 / 深褐硬痂</b> → 先泡沫枪，再硬毛刷</span></div>
+          <div class="cheat-row"><span class="swatch sw-wet"></span><span><b>浅青湿区（水光边）</b> → 刮水器推干</span></div>
+          <div class="cheat-row"><span class="swatch sw-coin"></span><span><b>金币够 15g</b> → 点右侧强化刷头</span></div>
+        </section>
+
         <section class="panel-card next-step-card">
           <div class="eyebrow">当前建议</div>
           <h2 id="hintTitle">先刷开泥印</h2>
