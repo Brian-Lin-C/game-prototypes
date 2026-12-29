@@ -609,7 +609,8 @@ export class Level {
     const geo = new RoundedBoxGeometry(w, h, d, 3, Math.max(0.01, Math.min(r, w / 2.1, h / 2.1, d / 2.1)));
     const m = new THREE.Mesh(geo, mat);
     m.position.set(cx, cy, cz);
-    m.castShadow = true;
+    // 0.35m 以下的薄包边/收边条大多嵌在台子阴影内，关投影可砍掉大量阴影 Pass DrawCall 且肉眼看不出差别
+    m.castShadow = h >= 0.35;
     m.receiveShadow = true;
     this.group.add(m);
     return m;
@@ -2016,6 +2017,7 @@ export class Level {
     this.silverTime = 78;
     this.skyBackground = 0xfbe6c8;
     this.goalRadius = 3.3;
+    const noodleSpots: Array<{ x: number; y: number; z: number; len: number }> = [];
 
     // ---- 天空与后厨外壳（远端大瓷砖墙围出巨大空间感，云海在脚下） ----
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(360, 560), new THREE.MeshStandardMaterial({ color: 0xe6c89a, roughness: 0.92 }));
@@ -2057,12 +2059,7 @@ export class Level {
         }
         for (const bz of [rz - 9, rz, rz + 9]) {
           this.roundedBoxMesh(rx, 33.5, bz, 9.2, 0.42, 0.42, 0.06, this.mats.wood);
-          for (let k = -4; k <= 4; k++) {
-            const noodle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.04, 11, 6), new THREE.MeshStandardMaterial({ color: 0xfbe6ad, roughness: 0.65 }));
-            noodle.position.set(rx + k * 0.95, 33.5 - 5.5, bz);
-            noodle.castShadow = true;
-            this.group.add(noodle);
-          }
+          for (let k = -4; k <= 4; k++) noodleSpots.push({ x: rx + k * 0.95, y: 33.5 - 5.5, z: bz, len: 11 });
         }
       }
     }
@@ -2074,11 +2071,23 @@ export class Level {
       this.addPlatform(sx, 34 + 5.4, 11.5, 0.14, 5.4, 0.14, this.mats.darkWood, "wood", 0.03);
       this.addPlatform(sx, 34 + 5.4, -3.5, 0.14, 5.4, 0.14, this.mats.darkWood, "wood", 0.03);
       this.roundedBoxMesh(sx, 39.45, 4.0, 0.24, 0.24, 15.4, 0.04, this.mats.wood);
-      for (let k = 0; k < 6; k++) {
-        const noodle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0xfbe6ad, roughness: 0.6 }));
-        noodle.position.set(sx, 39.3 - 1.2, 9.5 - k * 2.1);
-        this.group.add(noodle);
-      }
+      for (let k = 0; k < 6; k++) noodleSpots.push({ x: sx, y: 39.3 - 1.2, z: 9.5 - k * 2.1, len: 2.4 });
+    }
+    // 所有挂面合并为 1 个 InstancedMesh（替代上百个独立 Mesh/Geometry/Material，DrawCall 从 110+ 降到 1，远端细挂面不投影）
+    if (noodleSpots.length) {
+      const nGeo = new THREE.CylinderGeometry(0.065, 0.04, 1, 6);
+      const nMat = new THREE.MeshStandardMaterial({ color: 0xfbe6ad, roughness: 0.62 });
+      const inst = new THREE.InstancedMesh(nGeo, nMat, noodleSpots.length);
+      inst.frustumCulled = false;
+      noodleSpots.forEach((n, i) => {
+        this._p.set(n.x, n.y, n.z);
+        this._q.identity();
+        this._s.set(1, n.len, 1);
+        this._m4.compose(this._p, this._q, this._s);
+        inst.setMatrixAt(i, this._m4);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      this.group.add(inst);
     }
     this.addLanternPost(-6.8, 34, 14.5, -1);
     this.addLanternPost(6.8, 34, 14.5, 1);

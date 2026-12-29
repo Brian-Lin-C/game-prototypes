@@ -176,6 +176,8 @@ export class BunPlayer {
   private dryHeatAmount = 0;
 
   private readonly _tmpP = new THREE.Vector3();
+  private readonly _jetOrigin = new THREE.Vector3();
+  private readonly _jetDir = new THREE.Vector3();
   private readonly _tmpN = new THREE.Vector3();
   private readonly _tmpU = new THREE.Vector3();
   private readonly _tmpT = new THREE.Vector3();
@@ -1482,8 +1484,8 @@ export class BunPlayer {
     // visualJetDir 是喷射出口方向（第 1、3 关从嘴往准星前方喷；第 2 关从背后蒸笼背包往身后下方喷）
     this.root.updateMatrixWorld(true);
     const mp = this.flightAssist
-      ? this.packNozzleTip.getWorldPosition(new THREE.Vector3())
-      : this.mouthO.getWorldPosition(new THREE.Vector3());
+      ? this.packNozzleTip.getWorldPosition(this._jetOrigin)
+      : this.mouthO.getWorldPosition(this._jetOrigin);
     this.effects.spawnSprayJet(mp.x, mp.y, mp.z, ax, ay, az);
   }
 
@@ -1740,11 +1742,11 @@ export class BunPlayer {
       this.sprayCoreAdded = true;
     }
     if (this.sprayCore) {
-      const showCore = this.spraying && this.burstTimer <= 0;
+      const showCore = this.spraying && !this.flightAssist && this.burstTimer <= 0;
       this.sprayCore.visible = showCore;
       if (showCore) {
-        const dir = this.visualJetDir.clone();
-        const mp = this.mouthO.getWorldPosition(new THREE.Vector3());
+        const dir = this._jetDir.copy(this.visualJetDir);
+        const mp = this.mouthO.getWorldPosition(this._jetOrigin);
         const ox = mp.x + dir.x * 0.05, oy = mp.y + dir.y * 0.05, oz = mp.z + dir.z * 0.05;
         const maxCoreLen = 2.6;
         const cray = new RAPIER.Ray({ x: ox, y: oy, z: oz }, { x: dir.x, y: dir.y, z: dir.z });

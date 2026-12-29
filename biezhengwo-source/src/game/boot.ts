@@ -71,7 +71,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     const renderer = new THREE.WebGLRenderer({
       canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
@@ -137,6 +137,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     let camShake = 0;
     let camOccluded = false;
     let fpsAvg = 60;
+    const maxPixelRatio = renderer.getPixelRatio();
+    let qualityCheckTimer = 0, goodFpsStreak = 0;
     let lastRenderNow = performance.now();
     let steamTimer = 0;
     let inFixedStep = false;
@@ -243,6 +245,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       bindLevelCallbacks(level);
       bestTime = loadBestFor(chapterId);
       resetRunWorld();
+      renderer.compileAsync(scene, camera).catch(() => { /* 预编译失败不影响正常首帧渲染 */ });
       sfx.setLoops(0, 0, 0);
       hud.setBest(bestTime);
     }
@@ -590,10 +593,32 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       update: (dt) => { fixedUpdate(dt); },
       render: () => {
         const now = performance.now();
-        const rdt = clamp((now - lastRenderNow) / 1000, 0.001, 0.05);
+        const rawDelta = Math.max(0.0005, (now - lastRenderNow) / 1000);
+        const rdt = clamp(rawDelta, 0.001, 0.05);
         lastRenderNow = now;
         if (!(window as unknown as { __freezePhysics?: boolean }).__freezePhysics) updateCamera(rdt);
-        fpsAvg = fpsAvg * 0.92 + (1 / rdt) * 0.08;
+        fpsAvg = fpsAvg * 0.92 + (1 / rawDelta) * 0.08;
+
+        // 自适应像素比：默认高清（上限 1.75），持续掉帧时按 0.25 步微调最低 1.0，恢复流畅后再升回（后台标签页不触发）
+        if (phase === "playing" && !document.hidden) {
+          qualityCheckTimer += rdt;
+          if (qualityCheckTimer >= 2.0) {
+            qualityCheckTimer = 0;
+            const curPR = renderer.getPixelRatio();
+            if (fpsAvg < 46 && curPR > 1.0) {
+              renderer.setPixelRatio(Math.max(1.0, Math.round((curPR - 0.25) * 100) / 100));
+              goodFpsStreak = 0;
+            } else if (fpsAvg > 57 && curPR < maxPixelRatio - 0.05) {
+              goodFpsStreak++;
+              if (goodFpsStreak >= 3) {
+                renderer.setPixelRatio(Math.min(maxPixelRatio, Math.round((curPR + 0.25) * 100) / 100));
+                goodFpsStreak = 0;
+              }
+            } else {
+              goodFpsStreak = 0;
+            }
+          }
+        }
 
         // 动态 FOV 强化速度感
         const hs = Math.hypot(player.vel.x, player.vel.z);
@@ -647,6 +672,12 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
         effects.cameraQuat.copy(camera.quaternion);
         renderer.render(scene, camera);
         window.__GAME_READY__ = true;
+        const splash = document.getElementById("boot-splash");
+        if (splash) {
+          splash.style.opacity = "0";
+          window.setTimeout(() => splash.remove(), 450);
+          renderer.compileAsync(scene, camera).catch(() => { /* ignore */ });
+        }
       },
     });
     loop.start();
@@ -698,6 +729,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
         })(),
         muted: sfx.muted,
         camYaw, camPitch, camYawSm, camPitchSm, camDist: curCamDist,
+        pixelRatio: renderer.getPixelRatio(),
       }),
       start: (m?: GameMode, ch?: number) => startRun(m ?? mode, ch),
       switchChapter: (id: number) => { switchChapter(id); },

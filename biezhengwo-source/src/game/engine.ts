@@ -32,10 +32,14 @@ export class GameLoop {
       this.last = now;
       if (delta > GameLoop.MAX_FRAME) delta = GameLoop.MAX_FRAME;
       this.acc += delta;
-      while (this.acc >= GameLoop.STEP) {
+      // 单帧最多追 4 个物理步：避免「一帧慢 -> 追 15 步 -> 更慢 -> 追更多」的死亡螺旋卡顿
+      let steps = 0;
+      while (this.acc >= GameLoop.STEP && steps < 4) {
         this.hooks.update(GameLoop.STEP);
         this.acc -= GameLoop.STEP;
+        steps++;
       }
+      if (steps === 4 && this.acc > GameLoop.STEP) this.acc = GameLoop.STEP * 0.5; // 放弃追不上的积压时间
       this.hooks.render(this.acc / GameLoop.STEP);
       this.raf = requestAnimationFrame(frame);
     };

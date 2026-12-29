@@ -15,4 +15,16 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    chunkSizeWarningLimit: 2600,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes("@dimforge/rapier3d")) return "rapier";
+          if (id.includes("node_modules/three")) return "three";
+          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) return "react-vendor";
+        },
+      },
+    },
+  },
 });
