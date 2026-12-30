@@ -366,7 +366,7 @@
     S.auto.x = S.hintPos.x; S.auto.y = S.hintPos.y;
     markFullTex();
     drawCurrentPattern(spec);
-    $("rugTitleChip").textContent = `盲毯已密封 · 难度 ${spec.stars}`;
+    $("rugTitleChip").textContent = `难度 ${spec.stars}`;
     $("deliverBanner").classList.add("hidden"); $("coachBubble").classList.remove("hidden");
     $("autoDemoToggle").checked = false;
     S.pointer.isVirtual = false;
@@ -1246,6 +1246,61 @@
     ctx.restore();
   }
 
+
+  // ================= 容器宽度自适应与画布高度拟合 =================
+  function updateLayoutClasses() {
+    if (window.self !== window.top) document.body.classList.add("in-iframe");
+  }
+
+  function fitCanvasToViewport() {
+    updateLayoutClasses();
+    const body = document.body;
+    const card = $("canvasCard");
+    const stage = document.querySelector(".stage-column");
+    if (!card || !stage) return;
+    const appShell = document.querySelector(".app-shell");
+    const dock = document.querySelector(".tool-dock");
+    const strip = document.querySelector(".tool-guide-strip");
+    body.classList.toggle("short-stage", window.innerHeight < 700);
+
+    // 第一步：先固定坞与说明书的宽度（不随画布宽度变化，彻底切断反馈环）
+    const stageW = stage.clientWidth;
+    const dockW = Math.min(stageW, 1040);
+    if (dock) dock.style.setProperty("width", dockW + "px", "important");
+    if (strip) strip.style.setProperty("width", dockW + "px", "important");
+    body.classList.toggle("cw-mid", dockW < 980);
+    body.classList.toggle("cw-narrow", dockW < 700);
+    body.classList.toggle("cw-tiny", dockW < 480);
+
+    // 第二步：测量固定宽下的下方区块高度与画布文档顶部（画布高度不影响这两项）
+    card.style.setProperty("height", "200px", "important");
+    const padB = parseFloat(getComputedStyle(appShell).paddingBottom) || 0;
+    const dockMT = dock ? parseFloat(getComputedStyle(dock).marginTop) || 0 : 0;
+    const stripMT = strip ? parseFloat(getComputedStyle(strip).marginTop) || 0 : 0;
+    const dockH = dock ? dock.getBoundingClientRect().height : 52;
+    const stripH = strip && getComputedStyle(strip).display !== "none" ? strip.getBoundingClientRect().height : 0;
+    const below = dockH + dockMT + stripH + stripMT + padB + 12;
+    const cardDocTop = card.getBoundingClientRect().top + window.scrollY;
+    const availH = Math.max(180, window.innerHeight - cardDocTop - below);
+
+    // 第三步：一次算出画布宽高并应用
+    const idealW = Math.floor(availH * (TUNING.W / TUNING.H));
+    const w = Math.min(stageW, 1120, Math.max(300, idealW));
+    const h = Math.round(w * (TUNING.H / TUNING.W));
+    card.style.setProperty("width", w + "px", "important");
+    card.style.setProperty("height", h + "px", "important");
+    body.classList.toggle("canvas-xs", w < 680);
+    body.classList.toggle("canvas-sm", w < 780);
+    // 最终按真实文档溢出量回修一次（坞/说明书高度固定，回修严格 1:1 收敛）
+    const extra = document.documentElement.scrollHeight - window.innerHeight;
+    if (extra > 0) {
+      const h2 = Math.max(180, h - extra - 2);
+      const w2 = Math.min(w, Math.round(h2 * (TUNING.W / TUNING.H)));
+      card.style.setProperty("width", w2 + "px", "important");
+      card.style.setProperty("height", h2 + "px", "important");
+    }
+  }
+
   // ================= 输入绑定 =================
 
   function syncScrubDown() {
@@ -1458,5 +1513,12 @@
   updateOpModeUI();
   updateGuidance();
   updateGuideUI();
+  fitCanvasToViewport();
+  window.addEventListener("resize", fitCanvasToViewport);
+  if (window.ResizeObserver) {
+    const stageEl = document.querySelector(".stage-column");
+    if (stageEl) new ResizeObserver(() => fitCanvasToViewport()).observe(stageEl);
+  }
+  setTimeout(fitCanvasToViewport, 60);
   requestAnimationFrame(frame);
 })();

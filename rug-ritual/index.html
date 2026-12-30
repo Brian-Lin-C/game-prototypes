@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>净毯事务所 · P0 洗地毯手感原型</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='10' y='10' width='44' height='44' rx='8' fill='%23d98c5f'/><circle cx='32' cy='32' r='15' fill='%23f7e8cf'/><path d='M12 40 Q28 26 52 20' stroke='%23fff' stroke-width='7' stroke-linecap='round'/></svg>" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20261230layout" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,7 @@
           <p>脏污全遮盖盲毯 · 刷开显影图案与梗图 · 推进宏毯工程</p>
         </div>
       </div>
+      <div id="scrubStatusPill" class="scrub-status-pill idle">省力模式：点一下地毯开始刷，再点一下停止（也可按住空格刷）</div>
       <div class="top-actions">
         <div class="coin-pill" title="本局金币仅用于测试即时升级反馈">
           <span class="coin-dot"></span>
@@ -30,11 +31,14 @@
 
     <main class="workspace">
       <section class="stage-column" aria-label="地毯工作台">
-        <div id="scrubStatusPill" class="scrub-status-pill idle">省力模式：点一下地毯开始刷，再点一下停止（也可按住空格刷）</div>
+
+
+        <div class="canvas-card" id="canvasCard">
+          <canvas id="rugCanvas" width="960" height="600" aria-label="可刷洗的地毯画布"></canvas>
         <div class="status-strip">
           <div class="clean-block">
             <div class="clean-number"><span id="cleanPct">0.0</span><small>%</small></div>
-            <div class="clean-label">洁净度</div>
+            <div class="clean-label">洁净度 <span id="timerChip" class="timer-inline">0.0s / S线45s</span></div>
           </div>
           <div class="meters">
             <div class="bar-row">
@@ -49,18 +53,12 @@
             </div>
           </div>
           <div class="combo-block" id="comboBlock">
-            <div class="combo-label">手速连击</div>
+            <div id="rugTitleChip" class="rug-mini-tag">难度 ★☆☆</div><div class="combo-label">手速连击</div>
             <div class="combo-value" id="comboValue">×1.00</div>
             <div class="combo-track"><div id="comboBar"></div></div>
           </div>
         </div>
 
-        <div class="canvas-card" id="canvasCard">
-          <canvas id="rugCanvas" width="960" height="600" aria-label="可刷洗的地毯画布"></canvas>
-          <div class="stage-top-chips">
-            <span id="rugTitleChip" class="rug-chip">柴犬团子 · 短毛门垫</span>
-            <span id="timerChip" class="rug-chip timer-chip">00.0s</span>
-          </div>
           <div id="coachBubble" class="coach-bubble">按住并拖动刷子，刷开这块泥印</div>
           <div id="deliverBanner" class="deliver-banner hidden" aria-live="polite">
             <div class="grade-stamp" id="gradeStamp">S</div>
@@ -126,7 +124,7 @@
           </div>
         </section>
 
-        <section class="panel-card">
+        <section class="panel-card metrics-debug-card">
           <div class="panel-head">
             <h3>手感观测数据</h3>
             <label class="toggle-line" title="用真实刷洗路径自动示范，不直接改血量"><input id="autoDemoToggle" type="checkbox" /> 自动示范</label>
@@ -160,6 +158,6 @@
       </aside>
     </main>
   </div>
-  <script src="./game.js" defer></script>
+  <script src="./game.js?v=20261230layout" defer></script>
 </body>
 </html>

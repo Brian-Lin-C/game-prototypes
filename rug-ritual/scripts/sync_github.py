@@ -69,10 +69,14 @@ def main():
         ref = api("GET", f"{API}/git/ref/heads/main")
         parent_sha = ref["object"]["sha"]
         parent = api("GET", f"{API}/git/commits/{parent_sha}")
+        base_tree_sha = parent["tree"]["sha"]
+        full_base = api("GET", f"{API}/git/trees/{base_tree_sha}?recursive=1")
+        existing_paths = {item["path"] for item in full_base.get("tree", [])}
+        dels = [p for p in DELETE_PATHS if p in existing_paths]
         tree = api("POST", f"{API}/git/trees", {
-            "base_tree": parent["tree"]["sha"],
+            "base_tree": base_tree_sha,
             "tree": ([{"path": p, "mode": "100644", "type": "blob", "sha": s} for p, s in blob_shas.items()]
-                     + [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in DELETE_PATHS])
+                     + [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in dels])
         })
         commit = api("POST", f"{API}/git/commits", {"message": MESSAGE, "tree": tree["sha"], "parents": [parent_sha]})
         try:

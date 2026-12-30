@@ -48,7 +48,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .combo-block.hot .combo-value { color: #d6542f; }
 .combo-track { height: 5px; background: #f1e8dc; border-radius: 99px; overflow: hidden; margin-top: 3px; }
 #comboBar { height: 100%; width: 0%; background: linear-gradient(90deg, #f1c46b, #d95f38); }
-.canvas-card { position: relative; width: min(100%, calc((100vh - 400px) * 1.6)); margin-left: auto; margin-right: auto; aspect-ratio: 960 / 600; border-radius: 24px; overflow: hidden; background: radial-gradient(circle at 50% 38%, #d9bd98, #be9a70); box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,.35); touch-action: none; user-select: none; }
+.canvas-card { position: relative; width: 100%; max-width: 1040px; margin-left: auto; margin-right: auto; aspect-ratio: 960 / 600; border-radius: 24px; overflow: hidden; background: radial-gradient(circle at 50% 38%, #d9bd98, #be9a70); box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,.35); touch-action: none; user-select: none; }
 #rugCanvas { width: 100%; height: 100%; display: block; cursor: none; touch-action: none; }
 .stage-top-chips { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; }
 .rug-chip { background: rgba(255, 252, 246, .9); color: #4e4034; border: 1px solid rgba(130,100,70,.15); padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; box-shadow: 0 3px 10px rgba(70,45,20,.08); }
@@ -68,7 +68,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .primary-btn { border: 0; background: var(--accent); color: white; font-weight: 800; border-radius: 14px; padding: 13px 16px; cursor: pointer; box-shadow: 0 6px 16px rgba(79,125,106,.28); white-space: nowrap; }
 .primary-btn:hover { background: var(--accent-dark); }
 kbd { font: inherit; font-size: 11px; background: rgba(255,255,255,.2); border-radius: 5px; padding: 2px 5px; margin-left: 4px; }
-.tool-dock { width: min(100%, calc((100vh - 400px) * 1.6)); margin-left: auto; margin-right: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(175px, .95fr); gap: 10px; margin-top: 12px; }
+.tool-dock { width: 100%; max-width: 1040px; margin-left: auto; margin-right: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(175px, .95fr); gap: 10px; margin-top: 12px; }
 .tool-card { position: relative; border: 2px solid transparent; background: var(--panel); color: var(--ink); border-radius: 17px; padding: 12px 13px; display: flex; align-items: center; gap: 11px; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(80,55,30,.05); transition: transform .12s, border-color .15s, background .15s; min-height: 68px; }
 .tool-card:hover { transform: translateY(-1px); border-color: #d8ccb9; }
 .tool-card.active { border-color: var(--accent); background: #f4faf6; box-shadow: 0 6px 18px rgba(79,125,106,.14); }
@@ -135,7 +135,7 @@ kbd { font: inherit; font-size: 11px; background: rgba(255,255,255,.2); border-r
 @keyframes recGlow { 50% { box-shadow: 0 0 0 6px rgba(217,152,50,.24), 0 8px 20px rgba(160,110,30,.16); } }
 .rec-badge { display: none; position: absolute; top: -9px; left: 12px; background: #d98c2b; color: #fff; font-size: 10px; font-style: normal; font-weight: 800; padding: 2px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(150,95,20,.2); z-index: 3; }
 .tool-card.recommended .rec-badge { display: block; }
-.tool-guide-strip { width: min(100%, calc((100vh - 400px) * 1.6)); margin: 9px auto 0; background: #fffdf8; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 14px; padding: 9px 13px; display: grid; grid-template-columns: 92px 1fr 1fr 1.2fr; gap: 12px; align-items: start; box-shadow: 0 4px 12px rgba(80,55,30,.04); }
+.tool-guide-strip { width: min(100%, 1040px); margin: 9px auto 0; background: #fffdf8; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 14px; padding: 9px 13px; display: grid; grid-template-columns: 92px 1fr 1fr 1.2fr; gap: 12px; align-items: start; box-shadow: 0 4px 12px rgba(80,55,30,.04); }
 .tg-label { display: block; font-size: 10px; color: var(--muted); font-weight: 700; margin-bottom: 3px; }
 .tg-tool strong { font-size: 15px; color: var(--accent-dark); }
 .tg-item p { margin: 0; font-size: 11.5px; line-height: 1.45; color: #3f3830; }
@@ -200,3 +200,94 @@ kbd { font: inherit; font-size: 11px; background: rgba(255,255,255,.2); border-r
 
 .cheat-card .panel-head { flex-wrap: wrap; row-gap: 6px; }
 .cheat-card .panel-head h3 { flex: 1 1 100%; }
+
+
+/* ── 容器自适应与 iframe 嵌入健壮布局（覆盖所有旧宽度规则） ── */
+.app-shell .tool-dock { width: min(100%, 1040px) !important; max-width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 10px auto 0; }
+.app-shell .tool-guide-strip { width: min(100%, 1040px) !important; max-width: 100%; margin: 8px auto 0; }
+.tool-card, .tool-copy { min-width: 0; }
+.tool-card { overflow: hidden; }
+.tool-copy small { overflow-wrap: break-word; }
+#timerChip.timer-inline { font-size: 11px; color: var(--accent-dark); font-weight: 800; margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+.app-shell .canvas-card { aspect-ratio: auto !important; height: auto !important; margin: 0 auto; position: relative; }
+.app-shell .canvas-card .status-strip {
+  position: absolute; top: 8px; left: 10px; right: 10px; z-index: 4; margin: 0;
+  background: rgba(255, 252, 246, 0.92); border: 1px solid rgba(130,100,70,.16); border-radius: 13px;
+  padding: 6px 11px; grid-template-columns: auto minmax(60px, 1fr) 126px; gap: 12px; pointer-events: none;
+  box-shadow: 0 3px 12px rgba(50,35,15,.08);
+}
+.app-shell .canvas-card .status-strip .clean-number { font-size: 24px; }
+.app-shell .canvas-card .status-strip .clean-block { padding-right: 10px; }
+.app-shell .canvas-card .status-strip .combo-value { font-size: 17px; }
+.coach-bubble { max-width: calc(100% - 28px); white-space: normal; text-align: center; line-height: 1.35; bottom: 10px; padding: 7px 13px; font-size: 12px; }
+
+body.cw-mid .tool-card { padding: 8px 10px; gap: 7px; min-height: 56px; }
+body.cw-mid .tool-copy strong { font-size: 13px; white-space: nowrap; }
+body.cw-mid .tool-copy small { display: none; }
+body.cw-narrow .tool-dock { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+body.cw-narrow .upgrade-card { grid-column: 1 / -1; flex-direction: row !important; min-height: 46px !important; padding: 6px 12px !important; justify-content: flex-start !important; text-align: left !important; }
+body.cw-narrow .tool-guide-strip { grid-template-columns: 1fr 1fr !important; }
+body.cw-narrow .tg-tool { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
+body.cw-narrow .tg-next { grid-column: 1 / -1; }
+body.cw-tiny .tool-guide-strip { grid-template-columns: 1fr !important; }
+body.cw-tiny .tg-next, body.cw-tiny .tg-tool { grid-column: auto; }
+
+body.in-iframe .app-shell { padding: 8px 14px 10px; }
+body.in-iframe .topbar { min-height: 40px; margin-bottom: 6px; }
+body.in-iframe .brand h1 { font-size: 17px; }
+body.in-iframe .brand p { display: none; }
+body.in-iframe .brand-mark { width: 32px; height: 32px; border-radius: 9px; }
+body.in-iframe .scrub-status-pill { margin: 0 auto 6px; padding: 3px 11px; font-size: 11px; }
+body.in-iframe .side-panel { gap: 9px; }
+body.in-iframe .metrics-debug-card { display: none; }
+body.in-iframe .panel-card { padding: 11px 13px; border-radius: 15px; }
+body.in-iframe .cheat-row { margin: 4px 0; font-size: 11.5px; }
+body.in-iframe .project-lore { font-size: 11px; margin-bottom: 7px; }
+body.in-iframe .ms-row { padding: 5px 8px; font-size: 11px; }
+
+body.short-stage .tool-card { min-height: 50px; padding: 6px 10px; gap: 8px; }
+body.short-stage .tool-copy strong { font-size: 13px; white-space: nowrap; }
+body.short-stage .tool-copy small { display: none; }
+body.short-stage .tool-icon { width: 30px; }
+body.short-stage .tool-guide-strip { padding: 6px 10px; gap: 8px 12px; }
+body.short-stage .tg-item p { font-size: 11px; line-height: 1.3; }
+body.short-stage .tg-label { margin-bottom: 2px; font-size: 10px; }
+
+@media (max-width: 780px) {
+  body.in-iframe .side-panel { display: none; }
+  body.in-iframe .workspace { grid-template-columns: 1fr; }
+  body.in-iframe .top-actions { gap: 6px; }
+  body.in-iframe .ghost-btn { padding: 6px 8px; font-size: 11px; }
+}
+
+.rug-mini-tag { font-size: 10px; font-weight: 700; color: #7b6245; white-space: nowrap; }
+
+.topbar .scrub-status-pill { margin: 0 auto; max-width: 480px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.in-iframe .next-step-card { display: none; }
+@media (max-width: 780px) { .topbar .scrub-status-pill { flex: 1 1 100%; order: 3; max-width: 100%; } }
+
+/* 状态浮层 flex 单行，杜绝标签竖排撑高 */
+.app-shell .canvas-card .status-strip { display: flex !important; align-items: center; gap: 12px; grid-template-columns: none !important; }
+.app-shell .canvas-card .status-strip .clean-block { flex: none; display: block; border-right: 1px solid var(--border); padding-right: 10px; }
+.app-shell .canvas-card .status-strip .clean-number { display: block; line-height: 1.05; }
+.app-shell .canvas-card .status-strip .clean-label { white-space: nowrap; font-size: 10px; margin-top: 2px; }
+.app-shell .canvas-card .status-strip .meters { flex: 1 1 auto; min-width: 90px; }
+.app-shell .canvas-card .status-strip .combo-block { flex: none; width: 92px; }
+.app-shell .canvas-card .status-strip .layer-chips { white-space: nowrap; }
+#timerChip.timer-inline { margin-left: 0; }
+body.dock-compact .tool-card { flex-direction: row !important; padding: 6px 8px !important; gap: 6px !important; min-height: 46px !important; }
+body.dock-compact .tool-card .tool-icon { width: 26px; flex: none; }
+body.dock-compact .tool-card .tool-copy strong { font-size: 12px !important; white-space: nowrap; }
+body.dock-compact .tool-card .tool-copy small { display: none !important; }
+body.dock-compact .upgrade-card { grid-column: auto !important; }
+body.cw-narrow.dock-compact .upgrade-card { grid-column: 1 / -1 !important; }
+
+.app-shell .canvas-card .status-strip { overflow: hidden !important; }
+body.canvas-xs .status-strip .combo-block { display: none !important; }
+body.canvas-xs .status-strip { padding: 5px 9px !important; gap: 8px !important; }
+
+body.in-iframe.short-stage .cheat-card { display: none; }
+.metrics-grid { gap: 7px 8px; }
+.metrics-grid div { padding: 6px 9px; }
+.metrics-debug-card { padding: 12px 15px; }
