@@ -84,6 +84,8 @@ export class Hud {
   private toastTimer: number | null = null;
   private mode: GameMode = "casual";
   private selectedChapter = 1;
+  private medalMap: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
+  private lastBest: number | null = null;
   private panels: Record<GamePhase, HTMLElement | null> = {
     loading: null, title: null, playing: null, paused: null, victory: null, gameover: null,
   };
@@ -128,7 +130,7 @@ export class Hud {
     });
   }
 
-  private setMode(mode: GameMode): void {
+  setMode(mode: GameMode): void {
     this.mode = mode;
     this.el["title-mode-casual"].classList.toggle("active", mode === "casual");
     this.el["title-mode-challenge"].classList.toggle("active", mode === "challenge");
@@ -136,12 +138,19 @@ export class Hud {
   }
 
   setBest(best: number | null): void {
+    this.lastBest = best;
     this.el["title-best"].textContent = best !== null ? `本关最佳 ${formatTime(best)}` : "暂无纪录 · 冲一把！";
     this.setChapterSelection(this.selectedChapter, best);
   }
 
+  setMedals(m: Record<number, number>): void {
+    this.medalMap = m;
+    this.setChapterSelection(this.selectedChapter, this.lastBest);
+  }
+
   setChapterSelection(id: number, best: number | null): void {
     this.selectedChapter = id;
+    this.lastBest = best;
     const cards = this.el["chapter-grid"].querySelectorAll<HTMLElement>(".ch-card");
     cards.forEach((c) => {
       const cid = Number(c.dataset.ch || "1");
@@ -152,7 +161,9 @@ export class Hud {
       if (!span) continue;
       const cache = (window as unknown as { __chBestCache?: Record<number, number | null> }).__chBestCache;
       const b = ch === id ? best : (cache ? cache[ch] : null);
-      span.textContent = b != null ? `最佳 ${formatTime(b)}` : "最佳 —";
+      const medal = this.medalMap[ch] || 0;
+      const icon = medal >= 3 ? "🥇 " : medal === 2 ? "🥈 " : medal === 1 ? "🥉 " : "";
+      span.textContent = b != null ? `${icon}最佳 ${formatTime(b)}` : (icon ? `${icon}已通关` : "最佳 —");
     }
   }
 

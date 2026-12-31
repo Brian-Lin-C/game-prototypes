@@ -28,6 +28,12 @@ declare global {
 const BEST_KEY = "bunrun.bestTime";
 const bestKeyFor = (ch: number) => (ch === 1 ? BEST_KEY : `bunrun.bestTime.ch${ch}`);
 const loadBestFor = (ch: number) => storage.get<number | null>(bestKeyFor(ch), null);
+const medalKeyFor = (ch: number) => `bunrun.medal.ch${ch}`;
+const loadMedals = (): Record<number, number> => ({
+  1: storage.get<number>(medalKeyFor(1), 0) || 0,
+  2: storage.get<number>(medalKeyFor(2), 0) || 0,
+  3: storage.get<number>(medalKeyFor(3), 0) || 0,
+});
 let activeStop: (() => void) | null = null;
 let rapierInitPromise: Promise<void> | null = null; // WASM 兼容包只允许初始化一次，重复 init 会破坏现有世界内存
 let sessionGeneration = 0;
@@ -112,7 +118,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     scene.add(bounceFill);
 
     // ---------------- 物理、关卡、角色 ----------------
-    let chapterId = 1;
+    const savedCh = storage.get<number>("bunrun.lastChapter", 1);
+    let chapterId = savedCh >= 1 && savedCh <= 3 ? Math.round(savedCh) : 1;
     let world = new RAPIER.World({ x: 0, y: CFG.GRAVITY, z: 0 });
     world.timestep = CFG.TIMESTEP;
 
@@ -122,7 +129,7 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     const sfx = new SoundFX();
 
     let phase: GamePhase = "title";
-    let mode: GameMode = "casual";
+    let mode: GameMode = storage.get<string>("bunrun.lastMode", "casual") === "challenge" ? "challenge" : "casual";
     let runTime = 0;
     let bestTime = loadBestFor(chapterId);
     let confettiTimer = 0;
@@ -179,12 +186,15 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       onRestart: () => startRun(mode),
       onMenu: () => goToTitle(),
       onToggleMute: () => { sfx.toggleMute(); },
-      onModeChange: (m) => { mode = m; },
+      onModeChange: (m) => { mode = m; storage.set("bunrun.lastMode", m); },
       onSelectChapter: (id) => { switchChapter(id); },
       onNextChapter: () => { if (chapterId < 3) startRun(mode, chapterId + 1); },
     });
     hudRef = hud;
     (window as unknown as { __chBestCache?: Record<number, number | null> }).__chBestCache = { 1: loadBestFor(1), 2: loadBestFor(2), 3: loadBestFor(3) };
+    hud.setMode(mode);
+    hud.setMedals(loadMedals());
+    hud.setChapterSelection(chapterId, bestTime);
     hud.setBest(bestTime);
     hud.setPhase("title");
 
@@ -242,6 +252,8 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
       world = nw;
       level = nl;
       chapterId = id;
+      storage.set("bunrun.lastChapter", id);
+      hud.setMedals(loadMedals());
       bindLevelCallbacks(level);
       bestTime = loadBestFor(chapterId);
       resetRunWorld();
@@ -253,6 +265,9 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
     function startRun(m: GameMode = mode, targetChapter?: number): void {
       if (targetChapter !== undefined && targetChapter !== chapterId) switchChapter(targetChapter);
       mode = m;
+      storage.set("bunrun.lastChapter", chapterId);
+      storage.set("bunrun.lastMode", m);
+      hud.setMode(m);
       resetRunWorld();
       phase = "playing";
       hud.setPhase("playing");
@@ -319,6 +334,11 @@ export function startGame(canvas: HTMLCanvasElement, overlay?: HTMLElement | nul
         const cache = (window as unknown as { __chBestCache?: Record<number, number | null> }).__chBestCache;
         if (cache) cache[chapterId] = runTime;
       }
+      const medalRank = runTime <= level.goldTime ? 3 : runTime <= level.silverTime ? 2 : 1;
+      const prevMedal = storage.get<number>(medalKeyFor(chapterId), 0) || 0;
+      if (medalRank > prevMedal) storage.set(medalKeyFor(chapterId), medalRank);
+      storage.set("bunrun.lastChapter", chapterId);
+      hud.setMedals(loadMedals());
       hud.showVictory(runTime, bestTime, isNewBest, player.stats, level.goldTime, level.silverTime, chapterId < 3, level.chapterName);
     }
 
