@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>净毯事务所 · P0 洗地毯手感原型</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='10' y='10' width='44' height='44' rx='8' fill='%23d98c5f'/><circle cx='32' cy='32' r='15' fill='%23f7e8cf'/><path d='M12 40 Q28 26 52 20' stroke='%23fff' stroke-width='7' stroke-linecap='round'/></svg>" />
-  <link rel="stylesheet" href="./style.css?v=20261230layout" />
+  <link rel="stylesheet" href="./style.css?v=20270101save3" />
 </head>
 <body>
   <div class="app-shell">
@@ -26,6 +26,17 @@
         <button id="opModeBtn" class="ghost-btn mode-btn" type="button" title="切换手腕省力操作方式">操作：省力点按</button>
         <button id="muteBtn" class="ghost-btn" type="button" aria-label="切换音效">🔊 音效开</button>
         <button id="newRugBtn" class="ghost-btn" type="button" title="快捷键 R">换一张毯 R</button>
+        <details class="save-menu" id="saveMenu">
+          <summary class="ghost-btn save-summary">存档</summary>
+          <div class="save-dropdown">
+            <div class="save-status" id="saveMenuStatus">自动存档已开启</div>
+            <button id="saveNowBtn" class="save-item-btn" type="button">立即保存</button>
+            <button id="exportSaveBtn" class="save-item-btn" type="button">导出存档 (.json)</button>
+            <label class="save-item-btn save-file-label">导入存档文件<input id="importSaveInput" type="file" accept=".json,application/json" /></label>
+            <button id="resetSaveBtn" class="save-item-btn danger" type="button">重置存档</button>
+          </div>
+        </details>
+
       </div>
     </header>
 
@@ -158,6 +169,7 @@
       </aside>
     </main>
   </div>
-  <script src="./game.js?v=20261230layout" defer></script>
+  <script src="./game.js?v=20270101save3" defer></script>
+  <div id="toastTip" class="toast-tip hidden" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -291,3 +291,20 @@ body.in-iframe.short-stage .cheat-card { display: none; }
 .metrics-grid { gap: 7px 8px; }
 .metrics-grid div { padding: 6px 9px; }
 .metrics-debug-card { padding: 12px 15px; }
+
+/* 存档菜单与提示 */
+.save-menu { position: relative; display: inline-block; }
+.save-summary { list-style: none; display: inline-flex; align-items: center; }
+.save-summary::-webkit-details-marker { display: none; }
+.save-menu[open] .save-summary { border-color: var(--accent); background: var(--accent-soft); }
+.save-dropdown { position: absolute; right: 0; top: calc(100% + 8px); width: 226px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 10px; box-shadow: 0 14px 32px rgba(60,40,20,.18); z-index: 60; display: flex; flex-direction: column; gap: 6px; }
+.save-status { font-size: 11px; color: var(--muted); line-height: 1.45; padding: 3px 5px 6px; border-bottom: 1px dashed var(--border); margin-bottom: 2px; }
+.save-status.warn { color: #a85d1b; font-weight: 700; }
+.save-item-btn { border: 1px solid var(--border); background: #fffdf8; color: var(--ink); border-radius: 9px; padding: 8px 10px; font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
+.save-item-btn:hover { background: #f4f8f5; border-color: #b9d0c2; }
+.save-item-btn.danger { color: #a4472f; }
+.save-item-btn.danger.armed { background: #c94f38; color: #fff; border-color: #c94f38; }
+.save-file-label { display: block; }
+.save-file-label input { display: none; }
+.toast-tip { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 200; background: rgba(47,42,37,.92); color: #fffaf0; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.2); pointer-events: none; max-width: 90vw; text-align: center; transition: opacity .2s; }
+.toast-tip.hidden { opacity: 0; }

@@ -611,7 +611,9 @@
     S.simTime += dt;
 
     if ($("autoDemoToggle").checked) updateAutoDemo(dt);
-    if (S.pointer.down && !S.completed) applyToolContact(S.pointer.x, S.pointer.y, S.pointer.bladeAngle, dt);
+    if (S.pointer.down && !S.completed) { applyToolContact(S.pointer.x, S.pointer.y, S.pointer.bladeAngle, dt); S._saveDirty = true; }
+    S._lastSavePerf = S._lastSavePerf || performance.now();
+    if (!silent && S._saveDirty && performance.now() - S._lastSavePerf >= 4000) { saveNow('auto', true); }
 
     if (S.started && !S.completed) S.elapsed += dt;
     if (S.simTime - S.lastWorkAt > TUNING.COMBO_GRACE) S.heat = Math.max(0, S.heat - TUNING.COMBO_DECAY_PER_SEC * dt);
@@ -688,6 +690,7 @@
         const payout = Math.round(payBase * amount);
         S.milestones[flag] = true; S.times[tKey] = S.elapsed;
         S.coins += payout; S.runEarned += payout; S.milestoneCoins += payout; sound.milestone(step);
+        saveNow('milestone', true);
         addFloatText(S.pointer.x || 480, (S.pointer.y || 300) - 28, `+${payout}g`, "#ffe39a", 25);
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2, sp = 60 + Math.random() * 120;
@@ -739,6 +742,7 @@
     if (S.lastUnlockText) { uEl.textContent = S.lastUnlockText; uEl.classList.remove("hidden"); } else { uEl.classList.add("hidden"); }
     $("deliverSummary").textContent = `用时 ${S.elapsed.toFixed(1)}s（S线 ${par.toFixed(0)}s）· 收入 +${totalPay}g · 峰值 ×${S.metrics.maxCombo.toFixed(2)}`;
     S.bannerDelay = 0.85;
+    saveNow("deliver", true);
   }
 
   function nextRug() { S.rugSerial++; startRug(null); }
@@ -775,6 +779,7 @@
     S.coins -= cost; S.brushLevel++;
     sound.ensure(); sound.upgrade(); updateUpgradeButton();
     addFloatText(S.pointer.x || 480, (S.pointer.y || 280) - 40, `刷头功率 Lv${S.brushLevel + 1}！`, "#fff0b8", 24);
+    saveNow("upgrade", true);
     return true;
   }
 
@@ -1374,6 +1379,7 @@
     S.opMode = S.opMode === "toggle" ? "hold" : "toggle";
     S.pointer.mouseScrub = false; S.pointer.spaceScrub = false; syncScrubDown();
     updateOpModeUI();
+    saveNow("settings", true);
   });
   $("guideLevelBtn").addEventListener("click", () => {
     S.guideLevel = S.guideLevel === "tutorial" ? "minimal" : "tutorial";
@@ -1411,8 +1417,262 @@
     if (e.code === "Space" || e.key === " ") { S.pointer.spaceScrub = false; if (!S.pointer.isVirtual) syncScrubDown(); updateOpModeUI(); }
   });
 
+
+  // ================= 本地持久存档（localStorage + 导入导出） =================
+  const SAVE_KEY = "rug_ritual_save_v1";
+  let toastTimer = null;
+
+  function bytesToBase64(u8) {
+    let s = "";
+    for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + 8192)));
+    return btoa(s);
+  }
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function packLayer(arr) {
+    const u = new Uint8Array(N);
+    for (let i = 0; i < N; i++) u[i] = Math.max(0, Math.min(255, Math.round(arr[i])));
+    return bytesToBase64(u);
+  }
+  function unpackLayer(b64) {
+    const u = base64ToBytes(b64);
+    if (u.length !== N) throw new Error("存档层尺寸不匹配");
+    const f = new Float32Array(N);
+    for (let i = 0; i < N; i++) f[i] = u[i];
+    return f;
+  }
+
+  function storageAvailable() {
+    try { localStorage.setItem(SAVE_KEY + "_t", "1"); localStorage.removeItem(SAVE_KEY + "_t"); return true; } catch { return false; }
+  }
+
+  function showToast(msg, ms = 3600) {
+    const el = $("toastTip");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), ms);
+  }
+
+  function buildSaveData() {
+    const current = !S.completed ? {
+      patternId: S.patternSpec ? S.patternSpec.id : "classic_1",
+      m: packLayer(mudHp), o: packLayer(oilHp), c: packLayer(crustHp), w: packLayer(water),
+      initMud: S.initMud, initOil: S.initOil, initCrust: S.initCrust, initDirt: S.initDirt,
+      elapsed: S.elapsed, started: S.started,
+      milestones: { ...S.milestones }, times: { ...S.times }, milestoneCoins: S.milestoneCoins || 0
+    } : null;
+    return {
+      v: 1, game: "rug-ritual", savedAt: Date.now(), origin: location.origin,
+      coins: S.coins, runEarned: S.runEarned, brushLevel: S.brushLevel,
+      completedCount: S.completedCount, unlockedTier: S.unlockedTier, forcePoolNext: S.forcePoolNext,
+      projectM2: S.projectM2, memeFever: S.memeFever, discovered: Array.from(S.discovered),
+      rugSerial: S.rugSerial, lastPatternId: S.lastPatternId,
+      current,
+      settings: {
+        opMode: S.opMode, guideLevel: S.guideLevel,
+        callout: $("calloutToggle") ? $("calloutToggle").checked : true,
+        reduceMotion: $("reduceMotionToggle") ? $("reduceMotionToggle").checked : false
+      }
+    };
+  }
+
+  function saveNow(reason = "manual", quiet = false) {
+    if (!S.storageOk) {
+      if (!quiet) showToast("浏览器禁止了本地存储，请用「导出存档文件」备份进度", 4500);
+      return false;
+    }
+    try {
+      const data = buildSaveData();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      S.lastSavedAt = data.savedAt; S._saveDirty = false; S._lastSavePerf = performance.now();
+      const d = new Date(data.savedAt);
+      const hh = String(d.getHours()).padStart(2, "0"), mm = String(d.getMinutes()).padStart(2, "0"), ss = String(d.getSeconds()).padStart(2, "0");
+      const st = $("saveMenuStatus");
+      if (st) { st.classList.remove("warn"); st.textContent = `已保存 ${hh}:${mm}:${ss} · 关闭网页也会自动保留`; }
+      if (!quiet) showToast("存档已保存");
+      return true;
+    } catch (err) {
+      const st = $("saveMenuStatus");
+      if (st) { st.classList.add("warn"); st.textContent = "本地存储空间不足或被限制，请导出存档备份"; }
+      if (!quiet) showToast("保存失败，请用导出存档备份");
+      return false;
+    }
+  }
+
+  function applySaveData(d) {
+    if (!d || d.v !== 1 || d.game !== "rug-ritual") throw new Error("不是有效的净毯事务所存档");
+    S.lastSavedAt = Number(d.savedAt) || Date.now();
+    // 设置项
+    if (d.settings) {
+      S.opMode = d.settings.opMode === "hold" ? "hold" : "toggle";
+      S.guideLevel = d.settings.guideLevel === "minimal" ? "minimal" : "tutorial";
+      const glb = $("guideLevelBtn");
+      if (glb) glb.textContent = S.guideLevel === "tutorial" ? "引导：教学" : "引导：极简";
+      if ($("calloutToggle")) $("calloutToggle").checked = d.settings.callout !== false;
+      if ($("reduceMotionToggle")) $("reduceMotionToggle").checked = !!d.settings.reduceMotion;
+    }
+    // 宏毯工程与收集
+    S.coins = Number(d.coins) || 0;
+    S.runEarned = Number(d.runEarned) || 0;
+    S.brushLevel = Math.max(0, Number(d.brushLevel) || 0);
+    S.completedCount = Math.max(0, Number(d.completedCount) || 0);
+    S.unlockedTier = Math.max(0, Math.min(2, Number(d.unlockedTier) || 0));
+    S.forcePoolNext = d.forcePoolNext === 1 || d.forcePoolNext === 2 ? d.forcePoolNext : null;
+    S.projectM2 = Number(d.projectM2) || 0;
+    S.memeFever = !!d.memeFever;
+    S.discovered = new Set(Array.isArray(d.discovered) ? d.discovered : []);
+    S.rugSerial = Math.max(0, Number(d.rugSerial) || 0);
+    S.lastPatternId = d.lastPatternId || "";
+
+    const c = d.current;
+    if (c && c.m && c.o && c.c && c.w) {
+      const nm = unpackLayer(c.m), no = unpackLayer(c.o), nc = unpackLayer(c.c), nw = unpackLayer(c.w);
+      const spec = PATTERN_CATALOG.find((x) => x.id === (c.patternId || d.patternId)) || PATTERN_CATALOG[0];
+      startRug(spec);
+      let ms = 0, os = 0, cs = 0, ws = 0;
+      for (let i = 0; i < N; i++) {
+        mudHp[i] = nm[i]; oilHp[i] = no[i]; crustHp[i] = nc[i]; water[i] = nw[i];
+        ms += nm[i]; os += no[i]; cs += nc[i]; ws += nw[i];
+      }
+      S.initMud = Number(c.initMud) || S.initMud;
+      S.initOil = Number(c.initOil) || 0;
+      S.initCrust = Number(c.initCrust) || S.initCrust;
+      S.initDirt = Math.max(1, Number(c.initDirt) || (ms + os + cs));
+      S.mudSum = ms; S.oilSum = os; S.crustSum = cs; S.waterSum = ws;
+      S.clean = clamp(1 - (ms + os + cs) / S.initDirt, 0, 1);
+      S.wetness = clamp(((ws / N) / TUNING.WATER_AVG_FULL_PCT) * 100, 0, 100);
+      S.elapsed = Math.max(0, Number(c.elapsed) || 0);
+      S.started = !!c.started;
+      S.milestoneCoins = Number(c.milestoneCoins) || 0;
+      S.milestones = Object.assign({ m10: false, m25: false, m50: false, m75: false }, c.milestones || {});
+      S.times = Object.assign({ t10: null, t25: null, t50: null, t75: null }, c.times || {});
+      S.completed = false; S.bannerShown = false; S.bannerDelay = 0;
+      $("deliverBanner").classList.add("hidden");
+      $("coachBubble").classList.remove("hidden");
+      markFullTex();
+    } else {
+      startRug(null);
+    }
+    // 关卡元数据再次确认（startRug 不改这些，但确保刷头与金币一致）
+    S.coins = Number(d.coins) || 0;
+    S.brushLevel = Math.max(0, Number(d.brushLevel) || 0);
+    S.heat = 0; S.comboMult = 1; S.pointer.down = false; S.pointer.mouseScrub = false; S.pointer.spaceScrub = false;
+    updateToolStrip(); updateOpModeUI(); updateGuidance(); updateGuideUI(); updateCoachLive(true); updateUI(true);
+    fitCanvasToViewport();
+  }
+
+  function loadInitialSave() {
+    S.storageOk = storageAvailable();
+    if (!S.storageOk) {
+      const st = $("saveMenuStatus");
+      if (st) { st.classList.add("warn"); st.textContent = "本地存储不可用：请用导出存档备份"; }
+      startRug(PATTERN_CATALOG[0]);
+      return false;
+    }
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        applySaveData(d);
+        const awayMin = Math.max(0, (Date.now() - (d.savedAt || Date.now())) / 60000);
+        const msg = awayMin >= 2
+          ? `欢迎回来（离开 ${awayMin >= 60 ? (awayMin / 60).toFixed(1) + " 小时" : Math.round(awayMin) + " 分钟"}）：已恢复宏毯工程 ${S.completedCount}/7 张${S.completedCount === 0 ? "" : ""}、金币与当前地毯进度`
+          : `已恢复上次存档：宏毯工程 ${S.completedCount} 张 · 图鉴 ${S.discovered.size} 款`;
+        setTimeout(() => showToast(msg, 4600), 350);
+        const st = $("saveMenuStatus");
+        if (st) st.textContent = "已载入本地存档 · 关闭网页会自动续存";
+        return true;
+      }
+    } catch (err) {
+      console.warn("存档读取失败，启用新档：", err);
+    }
+    startRug(PATTERN_CATALOG[0]);
+    return false;
+  }
+
+  function resetSaveToFresh() {
+    if (S.storageOk) { try { localStorage.removeItem(SAVE_KEY); } catch {} }
+    S.coins = 0; S.brushLevel = 0; S.runEarned = 0;
+    S.completedCount = 0; S.unlockedTier = 0; S.forcePoolNext = null;
+    S.projectM2 = 0; S.memeFever = false; S.discovered = new Set();
+    S.rugSerial = 0; S.lastPatternId = "";
+    startRug(PATTERN_CATALOG[0]);
+    saveNow("reset", true);
+    updateUI(true);
+    showToast("已重置为全新进度");
+  }
+
+  function exportSaveFile() {
+    const data = buildSaveData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+    a.href = url; a.download = `净毯事务所-存档-${stamp}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast("存档文件已导出（可用于跨设备或本地/线上互导）");
+  }
+
+  function initSaveControls() {
+    if ($("saveNowBtn")) $("saveNowBtn").addEventListener("click", () => saveNow("manual", false));
+    if ($("exportSaveBtn")) $("exportSaveBtn").addEventListener("click", exportSaveFile);
+    if ($("importSaveInput")) {
+      $("importSaveInput").addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const d = JSON.parse(String(reader.result));
+            applySaveData(d);
+            saveNow("import", true);
+            showToast("存档导入成功，已恢复全部进度与当前地毯", 4200);
+          } catch (err) {
+            showToast("导入失败：文件不是有效的净毯事务所存档", 4200);
+          }
+          e.target.value = "";
+        };
+        reader.readAsText(file);
+      });
+    }
+    if ($("resetSaveBtn")) {
+      let armed = false, armTimer = null;
+      $("resetSaveBtn").addEventListener("click", () => {
+        if (!armed) {
+          armed = true;
+          $("resetSaveBtn").classList.add("armed");
+          $("resetSaveBtn").textContent = "再点一次确认清空全部进度";
+          clearTimeout(armTimer);
+          armTimer = setTimeout(() => { armed = false; $("resetSaveBtn").classList.remove("armed"); $("resetSaveBtn").textContent = "重置存档"; }, 4000);
+        } else {
+          clearTimeout(armTimer); armed = false;
+          $("resetSaveBtn").classList.remove("armed"); $("resetSaveBtn").textContent = "重置存档";
+          resetSaveToFresh();
+          if ($("saveMenu")) $("saveMenu").removeAttribute("open");
+        }
+      });
+    }
+    // 自动存档：每 5 秒 + 切后台 + 关闭/刷新页面
+    setInterval(() => { if (!document.hidden) saveNow("auto", true); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow("hide", true); });
+    window.addEventListener("pagehide", () => saveNow("pagehide", true));
+    window.addEventListener("beforeunload", () => saveNow("beforeunload", true));
+  }
+
   window.__RUG__ = {
     tuning: TUNING,
+    saveNow() { return saveNow("debug", true); },
+    exportSaveData() { return buildSaveData(); },
+    importSaveData(d) { applySaveData(d); saveNow("import", true); },
+    resetSave() { resetSaveToFresh(); },
     profileRender(frames = 40, partial = true) {
       const t0 = performance.now();
       let pix = 0;
@@ -1438,7 +1698,7 @@
     },
     snapshot() {
       return {
-        tool: S.tool, recommendedTool: S.guide.tool, guideMode: S.guide.mode, guideProgress: S.guide.progress, guideTarget: { x: S.guide.x, y: S.guide.y, r: S.guide.r }, opMode: S.opMode, guideLevel: S.guideLevel, scrubActive: S.pointer.down, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel,
+        tool: S.tool, recommendedTool: S.guide.tool, guideMode: S.guide.mode, guideProgress: S.guide.progress, guideTarget: { x: S.guide.x, y: S.guide.y, r: S.guide.r }, opMode: S.opMode, guideLevel: S.guideLevel, scrubActive: S.pointer.down, clean: S.clean, wetness: S.wetness, coins: S.coins, brushLevel: S.brushLevel, storageOk: S.storageOk, lastSavedAt: S.lastSavedAt || 0,
         elapsed: S.elapsed, started: S.started, completed: S.completed, bannerShown: S.bannerShown,
         milestones: { ...S.times }, switches: S.metrics.switches, dryOilSec: S.metrics.dryOilSec, crustContactSec: S.crustContactSec, crustRemaining: S.crustSum,
         maxCombo: S.metrics.maxCombo, oilRemaining: S.oilSum, mudRemaining: S.mudSum,
@@ -1504,9 +1764,12 @@
     }
   };
 
+  S.storageOk = storageAvailable();
   updateToolStrip();
   updateGuidance();
-  startRug(PATTERN_CATALOG[0]);
+  loadInitialSave();
+  initSaveControls();
+  if (S.storageOk && !localStorage.getItem(SAVE_KEY)) saveNow("boot", true);
   // 梗图空闲预热：不抢占首屏加载，且玩家刷完前两张前已就绪
   setTimeout(() => preloadPool(1), 5000);
   setTimeout(() => preloadPool(2), 9000);
