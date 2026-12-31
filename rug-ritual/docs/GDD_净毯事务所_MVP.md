@@ -696,7 +696,9 @@
 - **离线期间（P0）**：P0 尚未加入自动清洁设备，因此离线期间地毯**原地保留，不自动清洁、不产生离线金币**；离线收益与自动设备属于后续增量版本内容。
 - **手动存档工具**：顶栏「存档」下拉菜单提供：立即保存、导出存档文件（`.json`）、导入存档文件、重置存档（点两次确认防误触，4 秒超时自动解除）。
 - **跨环境共享与隔离**：
-  - 个人网站 iframe 嵌入地址为 `https://brian-lin-c.github.io/game-prototypes/rug-ritual/`，与直接打开该 Pages 链接**同源** → 同一台电脑同一浏览器内共享同一份进度。
+  - 个人网站 iframe 嵌入地址为 `https://brian-lin-c.github.io/game-prototypes/rug-ritual/`。**实测 Chrome 跨站存储分区（Storage Partitioning）**：当个人网站部署在非 `brian-lin-c.github.io` 的域名（如 Vercel 域名或自定义域名）时，iframe 内的 localStorage 会按“顶层网站域名”单独分区。因此：在个人网站内反复玩（切页、关页重开、重启浏览器）始终恢复同一份进度；但直接新开标签页访问 Pages 裸链接看到的是另一份独立存档（除非个人网站本身也托管在 `brian-lin-c.github.io` 下）。跨这两处可用导出/导入 `.json` 搬运。
   - 本地开发预览（`http://localhost:7100` 或 `http://127.0.0.1:7102` 等）与线上不同源，不同端口之间也不同源 → 存档互相独立，需用「导出/导入存档文件」搬运。
   - 清理浏览器站点数据、使用无痕模式、换浏览器或换设备不会自动带走本地存档。
 - **验证结果**：无头 Chrome 独立 profile 下完成“洗第 1 张→升刷头 Lv2→第 2 张刷至约 29%→关闭标签→彻底退出并新开 Chrome 进程→恢复金币/刷头/工程数/当前毯每层血量一致且不自动刷洗→继续刷完第 2 张解锁熊猫池且不重复发里程碑金币→导出/重置/导入闭环→再次重启一致”全流程通过，0 运行时异常（脚本 `.playtest/test_save_restart.mjs`）。
+
+- **线上跨域 iframe 实测**（模拟个人网站嵌入 Pages，测试后销毁并重建 iframe）：iframe 内 localStorage 可用（`storageOk=true`），重建后完整恢复（实测 clean 0.25605→0.25604、金币 51 不丢、completedCount 1、patternId classic_2、恢复提示正常、不自动刷洗）；另开 Pages 直链标签因 Chrome 跨站存储分区读到独立桶（iframe 内原存档不受影响）。

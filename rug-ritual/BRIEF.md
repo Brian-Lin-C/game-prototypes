@@ -121,4 +121,4 @@ RESULT: 2026-12-29 retune - 盲毯显影、物理刷速与宏毯里程碑均已�
 - 键名 `rug_ritual_save_v1`（localStorage），保存金币、刷头等级、宏毯工程进度、图鉴、设置与当前未交付地毯的四层血量网格。
 - 保存时机：进度变化每 4 秒自动存、里程碑/交付/升级/切模式即存、每 5 秒兜底、隐藏页面与 pagehide/beforeunload 时保存。
 - 重开自动恢复并弹出提示，不会自动刷洗；P0 无离线清洁/离线金币。顶栏「存档」菜单支持立即保存、导出/导入 .json、双击确认重置。
-- localStorage 按源隔离：个人网站 iframe 与 Pages 直链同源共享；localhost 不同端口或线上互相独立，需导出导入互传。
+- localStorage 按源隔离且现代 Chrome 对跨站 iframe 按顶层网站分区：同一域名内嵌的 iframe 多次挂载共享同一份存档（已线上实测销毁/重建 iframe 后完整恢复）；若个人网站域名不是 brian-lin-c.github.io，则内嵌存档与直接打开 Pages 裸链接是两套独立桶，localhost 与线上亦互相独立，均可通过导出/导入 .json 互传。
